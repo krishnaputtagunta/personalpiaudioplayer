@@ -1,0 +1,68 @@
+---
+name: pi-deploy
+description: Deploy, check, run and debug the Pi Player backend on the Raspberry Pi over ssh. Use for any request to test, run, syntax-check or deploy this project; Python is never run on the Windows host.
+---
+
+# Pi deploy and test workflow
+
+The Windows host has no Python and none may be run here (for now). Everything executes on the Pi (`kppi1`)
+over ssh. See `CLAUDE.md` for the standing rules.
+
+## How code gets to the Pi
+There is no GitHub or other remote. The Pi hosts its own git server:
+
+- Remote `pi` = `ssh://pi/home/krishna/repos/pidev.git` (a **bare** repo on the Pi, history only).
+- `pi` is an ssh alias in `~/.ssh/config`: `192.168.4.24`, user `krishna`, key `~/.ssh/id_rsa`.
+- `~/repos/pidev.git/hooks/post-receive` runs on every push:
+  `git --work-tree=/home/krishna/projects/pidev --git-dir=/home/krishna/repos/pidev.git checkout -f main`
+- So **`git push pi main` is the deploy**. `~/projects/pidev` on the Pi is a plain checkout with no `.git`.
+  Never edit files there; edit locally, commit, push.
+- `checkout -f` only touches tracked files, so untracked `.venv/` and `~/.config/pi-audio/player.db` survive.
+- Only `main` is checked out by the hook; commit on `main` (or merge to it) before pushing.
+
+```bash
+git add -A && git commit -m "..." && git push pi main
+```
+
+## Where things live on the Pi
+- Code: `~/projects/pidev/backend`, venv `.venv` (Python 3.13).
+- Config/data: `~/.config/pi-audio/` — `speakers.json`, `player.db`.
+- Audio is PipeWire (with pulse compat); `pactl` works. Sink names come from `pactl list short sinks`.
+- Installed: mpv, yt-dlp, pactl, bluetoothctl. **Not installed: `cec-client`** (needs `sudo apt install cec-utils`).
+
+## Check (safe, no sound)
+```bash
+ssh -o BatchMode=yes pi 'cd ~/projects/pidev/backend && python3 -m compileall -q pi_player && .venv/bin/python -c "import pi_player.main; print(1)"'
+```
+After changing `requirements.txt`: `ssh pi 'cd ~/projects/pidev/backend && .venv/bin/pip install -q -r requirements.txt'`.
+Importing the app creates `~/.config/pi-audio/player.db` if missing — harmless.
+
+## Run by hand
+Redirect **all three** streams or the ssh call never returns:
+```bash
+ssh pi 'nohup mpv --idle=yes --force-window=no --no-video --no-terminal --ytdl=no --audio-display=no --input-ipc-server=/tmp/mpvsocket </dev/null >/tmp/mpv.log 2>&1 &'
+ssh pi 'cd ~/projects/pidev/backend && nohup .venv/bin/uvicorn pi_player.main:app --host 127.0.0.1 --port 8000 </dev/null >/tmp/pi-player.log 2>&1 &'
+ssh pi 'tail -5 /tmp/pi-player.log; curl -s localhost:8000/api/now-playing'
+```
+Code changes need a restart: `ssh pi 'pkill -f "uvicorn pi_player"'` then start again. Stop test servers when done
+(`pkill -f "uvicorn pi_player"; pkill mpv`) unless the user wants them left running.
+
+For multi-line test scripts, write the file locally (scratchpad), `scp` it to `pi:/tmp/`, then `ssh pi 'bash /tmp/x.sh'`.
+
+## Test endpoints
+`curl localhost:8000/api/...` over ssh; API table in `docs/spec.md`; `backend/scripts/smoke_test.sh` plays real audio.
+Safe without sound: search, favorites, tags, playlists, queue edits, repeat, sleep, schedules (CRUD), error paths.
+
+## Ask the user first
+- Anything that plays audio, changes volume, or switches the default sink / Bluetooth connection.
+- `sudo`, `apt install`, enabling systemd services, `loginctl enable-linger`.
+- Creating enabled schedules (they fire for real) — delete every schedule, playlist, favorite and tag created while
+  testing, and turn repeat back to `off`.
+
+## Systemd (not installed yet)
+Units are in `backend/deploy/`: copy to `~/.config/systemd/user/`, `systemctl --user daemon-reload`,
+`systemctl --user enable --now mpv-idle pi-player`, `sudo loginctl enable-linger krishna`.
+Logs then: `journalctl --user -u pi-player -f`. The unit paths point at `~/projects/pidev/backend`.
+
+## Known gaps
+CEC wake, real playback, speaker switching and the scheduler firing are still untested on hardware.

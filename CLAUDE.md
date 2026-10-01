@@ -28,3 +28,5 @@ server all happen on the Pi over SSH.
 ## Conventions
 - Keep `*.sh`, `*.service`, `*.py` LF (see `.gitattributes`); they run on Linux.
 - Commit messages end with the Co-Authored-By line given by the harness.
+
+Full deploy/test workflow (git hook, ssh recipes, what needs approval): `.claude/skills/pi-deploy/SKILL.md`.
