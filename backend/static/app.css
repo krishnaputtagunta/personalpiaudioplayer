@@ -71,7 +71,7 @@ svg { display: block; fill: currentColor; }
 .iconbtn.on { color: var(--accent); }
 .iconbtn.sm { width: 36px; height: 36px; }
 
-.btn { height: 44px; padding: 0 18px; border-radius: 14px; background: var(--glass-2); font-weight: 600; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 44px; padding: 0 18px; border-radius: 14px; background: var(--glass-2); font-weight: 600; }
 .btn.primary { background: var(--accent); color: var(--accent-ink); }
 .btn.danger { color: var(--danger); }
 .btn.sm { height: 36px; padding: 0 14px; font-size: 14px; border-radius: 12px; }
