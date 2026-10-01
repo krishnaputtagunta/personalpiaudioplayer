@@ -571,7 +571,7 @@ mainEl.addEventListener('pointerdown', (e) => {
 mainEl.addEventListener('pointermove', (e) => { if (lpStart && Math.hypot(e.clientX - lpStart.x, e.clientY - lpStart.y) > 10) clearTimeout(lpTimer); });
 mainEl.addEventListener('contextmenu', (e) => {
   const row = e.target.closest('.row[data-id],.row[data-pl]');
-  if (row) { e.preventDefault(); clearTimeout(lpTimer); lpFired = true; rowMenu(row); }
+  if (row) { e.preventDefault(); clearTimeout(lpTimer); rowMenu(row); }
 });
 function rowMenu(row) { if (row.dataset.pl) playlistMenu(row.dataset.pl); else trackMenu(T[row.dataset.id], row.dataset.ctx); }
 
