@@ -198,3 +198,6 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bord
 #toast.err { background: #5a2430; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* custom properties resolve where they are declared, so re-derive the accent where --h is overridden */
+#np, #mini, .row, .art { --accent: hsl(var(--h) 85% 68%); --accent-ink: hsl(var(--h) 60% 12%); }
