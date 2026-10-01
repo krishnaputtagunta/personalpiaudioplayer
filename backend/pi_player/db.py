@@ -1,0 +1,204 @@
+"""SQLite persistence: tracks cache, favorites, tags, playlists, schedules, key/value state."""
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS tracks (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', channel TEXT NOT NULL DEFAULT '',
+    duration REAL, thumbnail TEXT
+);
+CREATE TABLE IF NOT EXISTS favorites (
+    track_id TEXT PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+    saved_position REAL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS tags (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    position REAL NOT NULL, description TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS playlists (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS playlist_items (
+    playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+    pos INTEGER NOT NULL,
+    track_id TEXT NOT NULL REFERENCES tracks(id),
+    PRIMARY KEY (playlist_id, pos)
+);
+CREATE TABLE IF NOT EXISTS schedules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1, time TEXT NOT NULL, days TEXT NOT NULL,
+    duration_min INTEGER NOT NULL, destination_id TEXT, items TEXT NOT NULL
+);
+"""
+
+TRACK_COLS = ("id", "title", "channel", "duration", "thumbnail")
+
+
+class Database:
+    def __init__(self, path: Path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.conn = sqlite3.connect(path, check_same_thread=False)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA foreign_keys = ON")
+        self.conn.executescript(SCHEMA)
+        self.lock = threading.RLock()
+
+    def _all(self, sql: str, args: tuple = ()) -> list[dict]:
+        with self.lock:
+            return [dict(r) for r in self.conn.execute(sql, args).fetchall()]
+
+    def _one(self, sql: str, args: tuple = ()) -> dict | None:
+        rows = self._all(sql, args)
+        return rows[0] if rows else None
+
+    def _exec(self, sql: str, args: tuple = ()) -> sqlite3.Cursor:
+        with self.lock:
+            cur = self.conn.execute(sql, args)
+            self.conn.commit()
+            return cur
+
+    # ---- kv -----------------------------------------------------------------------------
+    def kv_get(self, key: str, default=None):
+        row = self._one("SELECT value FROM kv WHERE key = ?", (key,))
+        return json.loads(row["value"]) if row else default
+
+    def kv_set(self, key: str, value) -> None:
+        self._exec("INSERT INTO kv(key, value) VALUES(?, ?) "
+                   "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, json.dumps(value)))
+
+    # ---- tracks -------------------------------------------------------------------------
+    def upsert_track(self, t: dict) -> None:
+        self._exec(
+            "INSERT INTO tracks(id, title, channel, duration, thumbnail) VALUES(?,?,?,?,?) "
+            "ON CONFLICT(id) DO UPDATE SET "
+            "title = CASE WHEN excluded.title != '' THEN excluded.title ELSE title END, "
+            "channel = CASE WHEN excluded.channel != '' THEN excluded.channel ELSE channel END, "
+            "duration = COALESCE(excluded.duration, duration), "
+            "thumbnail = COALESCE(excluded.thumbnail, thumbnail)",
+            (t["id"], t.get("title") or "", t.get("channel") or "", t.get("duration"), t.get("thumbnail")),
+        )
+
+    def get_track(self, track_id: str) -> dict | None:
+        return self._one("SELECT * FROM tracks WHERE id = ?", (track_id,))
+
+    # ---- favorites ----------------------------------------------------------------------
+    def list_favorites(self) -> list[dict]:
+        return self._all(
+            "SELECT t.*, f.saved_position FROM favorites f JOIN tracks t ON t.id = f.track_id "
+            "ORDER BY f.created_at DESC, t.title"
+        )
+
+    def is_favorite(self, track_id: str) -> bool:
+        return self._one("SELECT 1 AS x FROM favorites WHERE track_id = ?", (track_id,)) is not None
+
+    def add_favorite(self, track: dict, position: float | None = None) -> None:
+        self.upsert_track(track)
+        self._exec(
+            "INSERT INTO favorites(track_id, saved_position) VALUES(?, ?) "
+            "ON CONFLICT(track_id) DO UPDATE SET saved_position = COALESCE(excluded.saved_position, saved_position)",
+            (track["id"], position),
+        )
+
+    def remove_favorite(self, track_id: str) -> None:
+        self._exec("DELETE FROM favorites WHERE track_id = ?", (track_id,))
+
+    def set_favorite_position(self, track_id: str, position: float | None) -> None:
+        self._exec("UPDATE favorites SET saved_position = ? WHERE track_id = ?", (position, track_id))
+
+    # ---- tags ---------------------------------------------------------------------------
+    def list_tags(self, track_id: str) -> list[dict]:
+        return self._all("SELECT * FROM tags WHERE track_id = ? ORDER BY position", (track_id,))
+
+    def add_tag(self, track_id: str, position: float, description: str) -> dict:
+        cur = self._exec("INSERT INTO tags(track_id, position, description) VALUES(?,?,?)",
+                         (track_id, position, description))
+        return self._one("SELECT * FROM tags WHERE id = ?", (cur.lastrowid,))
+
+    def delete_tag(self, tag_id: int) -> bool:
+        return self._exec("DELETE FROM tags WHERE id = ?", (tag_id,)).rowcount > 0
+
+    # ---- playlists ----------------------------------------------------------------------
+    def list_playlists(self) -> list[dict]:
+        return self._all(
+            "SELECT p.id, p.name, COUNT(i.pos) AS track_count FROM playlists p "
+            "LEFT JOIN playlist_items i ON i.playlist_id = p.id GROUP BY p.id ORDER BY p.created_at, p.id"
+        )
+
+    def get_playlist(self, playlist_id: int) -> dict | None:
+        p = self._one("SELECT id, name FROM playlists WHERE id = ?", (playlist_id,))
+        if not p:
+            return None
+        p["tracks"] = self._all(
+            "SELECT t.* FROM playlist_items i JOIN tracks t ON t.id = i.track_id "
+            "WHERE i.playlist_id = ? ORDER BY i.pos", (playlist_id,))
+        return p
+
+    def create_playlist(self, name: str, tracks: list[dict]) -> dict:
+        cur = self._exec("INSERT INTO playlists(name) VALUES(?)", (name,))
+        self.set_playlist_tracks(cur.lastrowid, tracks)
+        return self.get_playlist(cur.lastrowid)
+
+    def rename_playlist(self, playlist_id: int, name: str) -> bool:
+        return self._exec("UPDATE playlists SET name = ? WHERE id = ?", (name, playlist_id)).rowcount > 0
+
+    def delete_playlist(self, playlist_id: int) -> bool:
+        return self._exec("DELETE FROM playlists WHERE id = ?", (playlist_id,)).rowcount > 0
+
+    def set_playlist_tracks(self, playlist_id: int, tracks: list[dict]) -> None:
+        """Replace the whole ordered list (covers add / remove / reorder)."""
+        for t in tracks:
+            self.upsert_track(t)
+        with self.lock:
+            self.conn.execute("DELETE FROM playlist_items WHERE playlist_id = ?", (playlist_id,))
+            self.conn.executemany(
+                "INSERT INTO playlist_items(playlist_id, pos, track_id) VALUES(?,?,?)",
+                [(playlist_id, i, t["id"]) for i, t in enumerate(tracks)],
+            )
+            self.conn.commit()
+
+    def append_to_playlist(self, playlist_id: int, track: dict) -> None:
+        self.upsert_track(track)
+        self._exec(
+            "INSERT INTO playlist_items(playlist_id, pos, track_id) VALUES(?, "
+            "(SELECT COALESCE(MAX(pos) + 1, 0) FROM playlist_items WHERE playlist_id = ?), ?)",
+            (playlist_id, playlist_id, track["id"]),
+        )
+
+    # ---- schedules ----------------------------------------------------------------------
+    @staticmethod
+    def _sched(row: dict | None) -> dict | None:
+        if row:
+            row["enabled"] = bool(row["enabled"])
+            row["days"] = json.loads(row["days"])
+            row["items"] = json.loads(row["items"])
+        return row
+
+    def list_schedules(self) -> list[dict]:
+        return [self._sched(r) for r in self._all("SELECT * FROM schedules ORDER BY time, id")]
+
+    def get_schedule(self, schedule_id: int) -> dict | None:
+        return self._sched(self._one("SELECT * FROM schedules WHERE id = ?", (schedule_id,)))
+
+    def save_schedule(self, s: dict, schedule_id: int | None = None) -> dict:
+        vals = (s["name"], int(s["enabled"]), s["time"], json.dumps(sorted(set(s["days"]))),
+                s["duration_min"], s.get("destination_id"), json.dumps(s["items"]))
+        if schedule_id is None:
+            cur = self._exec(
+                "INSERT INTO schedules(name, enabled, time, days, duration_min, destination_id, items) "
+                "VALUES(?,?,?,?,?,?,?)", vals)
+            schedule_id = cur.lastrowid
+        else:
+            self._exec(
+                "UPDATE schedules SET name=?, enabled=?, time=?, days=?, duration_min=?, "
+                "destination_id=?, items=? WHERE id=?", vals + (schedule_id,))
+        return self.get_schedule(schedule_id)
+
+    def delete_schedule(self, schedule_id: int) -> bool:
+        return self._exec("DELETE FROM schedules WHERE id = ?", (schedule_id,)).rowcount > 0

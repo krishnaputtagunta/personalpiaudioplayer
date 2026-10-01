@@ -1,0 +1,10 @@
+[
+  {"id": "kitchen", "name": "Kitchen", "type": "bluetooth",
+   "mac": "AA:BB:CC:DD:EE:FF", "sink": "bluez_sink.AA_BB_CC_DD_EE_FF"},
+  {"id": "living_room", "name": "Living Room", "type": "bluetooth",
+   "mac": "11:22:33:44:55:66", "sink": "bluez_sink.11_22_33_44_55_66"},
+  {"id": "tv", "name": "Living Room TV", "type": "hdmi",
+   "sink": "alsa_output.platform-107c701400.hdmi.hdmi-stereo", "cec_address": "0"},
+  {"id": "jack", "name": "Wired (3.5mm)", "type": "wired",
+   "sink": "alsa_output.platform-bcm2835_audio.stereo-fallback"}
+]

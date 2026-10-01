@@ -1,0 +1,26 @@
+class PiPlayerError(Exception):
+    status = 500
+
+
+class NotFound(PiPlayerError):
+    status = 404
+
+
+class BadRequest(PiPlayerError):
+    status = 400
+
+
+class MpvError(PiPlayerError):
+    status = 502
+
+
+class YtdlpError(PiPlayerError):
+    status = 502
+
+
+class AudioError(PiPlayerError):
+    status = 409
+
+
+class PlayerError(PiPlayerError):
+    status = 409

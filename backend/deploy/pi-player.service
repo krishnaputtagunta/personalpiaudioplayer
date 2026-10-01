@@ -1,0 +1,16 @@
+[Unit]
+Description=Pi Player backend
+After=mpv-idle.service network-online.target
+Wants=mpv-idle.service
+
+[Service]
+WorkingDirectory=%h/pidev/backend
+ExecStart=%h/pidev/backend/.venv/bin/uvicorn pi_player.main:app --host 0.0.0.0 --port 8000
+# Uncomment to require a token on every API call:
+# Environment=PI_PLAYER_TOKEN=change-me
+# Environment=PI_PLAYER_SCHEDULE_CONFLICT=interrupt
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

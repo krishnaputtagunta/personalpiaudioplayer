@@ -1,0 +1,89 @@
+# Pi Player — Spec
+
+A headless Raspberry Pi that plays YouTube audio on a chosen output (Bluetooth speaker, HDMI TV, wired
+speaker). Controlled from a mobile web UI and from an MCP server (so Claude can drive it). Origin: a
+mobile chat design session, captured here.
+
+## Architecture
+
+One backend service on the Pi owns all logic. The web UI and MCP server are thin clients of the same HTTP
+API, so YouTube/audio/scheduling logic exists once and clients never disagree on state.
+
+- **Audio engine:** `mpv --idle --no-video --input-ipc-server=/tmp/mpvsocket`, controlled over JSON IPC.
+- **Stream resolution / search:** `yt-dlp` (search by scraping, no API key). Stream URLs are resolved at
+  play time, never cached (they expire).
+- **Outputs:** PulseAudio/PipeWire sinks, one active destination at a time.
+- **Backend:** Python, FastAPI. Persistence in SQLite on the Pi (not in the browser).
+- **Scheduler:** runs inside the backend, independent of any client being open.
+- **Clients:** mobile-first web UI (plain HTML/JS, served by FastAPI); MCP server wrapping the API.
+
+## Features
+
+### Playback
+- Search YouTube; results show thumbnail, title, channel, duration.
+- Paste a YouTube URL in the search box: a video URL resolves to one result; a playlist URL imports as a
+  new named playlist.
+- Play / pause / resume / stop, seek (absolute and relative ±10s), now-playing (title, position, duration).
+- Volume and mute (`pactl` on the active sink).
+- Repeat: off → one → queue.
+- Sleep timer: hard stop after N minutes.
+
+### Queue
+- Add to end ("Add to queue") or front ("Play next"); remove; reorder; jump to an item.
+- Auto-advances when a track ends naturally.
+- "Save as playlist" from the queue.
+
+### Favorites
+- Star a track. Favorites remember a resume position (saved every ~5s while playing, and on
+  pause/stop/seek; cleared when the track finishes naturally).
+- Playing a favorite with a saved position offers **Resume** or **Start over** (client decision; the API
+  takes `start`).
+- **Tags:** per-track `(position, description)` bookmarks. Can be added without playing the track
+  (manual `m:ss` entry, validated against duration). Tapping a tag plays the track from that point.
+- Tags are keyed by video id, shared across search results, favorites and the deck.
+
+### Playlists
+- Named, ordered, editable (add / remove / reorder) after saving. No per-track resume state.
+- Playing a playlist replaces the queue and starts track 1.
+- "Add to playlist" from any search result or favorite.
+
+### Destinations
+- Types: `bluetooth`, `hdmi`, `wired`. Friendly names map to sink names in `speakers.json` on the Pi.
+- Switching moves any live stream to the new sink without restarting playback.
+- **HDMI:** before routing audio, send a CEC power-on and active-source (input switch) command, wait for
+  the TV, then set the HDMI sink as default.
+- One active destination at a time. (Combined multi-speaker sink is a possible later addition.)
+
+### Schedules
+- A schedule = time of day (`HH:MM`, Pi local time) + days of week + total duration + destination +
+  an **ordered sequence of items**. Each item is one of:
+  - `track` — a specific video id,
+  - `playlist` — a saved playlist (expanded in order),
+  - `search` — a query, searched fresh at fire time, top result played (never cache the resolved id).
+- At fire time: switch/wake destination → resolve items → fill queue and play → **hard stop** when the
+  duration elapses.
+- Days are `0=Monday … 6=Sunday` (Python `weekday()`).
+- **Open decision:** if something is already playing when a schedule fires — `interrupt` (default) or
+  `skip`. Configurable via `PI_PLAYER_SCHEDULE_CONFLICT`. "Interrupt then resume the previous track" is
+  not implemented.
+
+## HTTP API (all under `/api`)
+
+| Area | Routes |
+|---|---|
+| Search | `GET /search?q=&limit=` (query, video URL, or playlist URL), `POST /playlists/import` |
+| Transport | `POST /play/{id}?start=`, `/pause`, `/resume`, `/stop`, `/next`, `/seek/{pos}`, `/seek-relative/{delta}`, `GET /now-playing` |
+| Queue | `GET /queue`, `POST /queue` `{track,next}`, `DELETE /queue/{i}`, `POST /queue/move`, `/queue/clear`, `/queue/play/{i}`, `/queue/save-as-playlist` |
+| Modes | `POST /repeat`, `GET/POST /volume`, `POST /mute`, `POST/DELETE /sleep` |
+| Speakers | `GET /speakers`, `POST /speakers/{id}` |
+| Favorites | `GET /favorites`, `PUT/DELETE /favorites/{id}`, `POST /favorites/{id}/position` |
+| Tags | `GET/POST /tracks/{id}/tags`, `DELETE /tags/{tag_id}` |
+| Playlists | `GET/POST /playlists`, `GET/PATCH/DELETE /playlists/{id}`, `PUT /playlists/{id}/tracks`, `POST /playlists/{id}/tracks`, `POST /playlists/{id}/play` |
+| Schedules | `GET/POST /schedules`, `PUT/DELETE /schedules/{id}`, `POST /schedules/{id}/run` |
+
+Optional bearer token via `PI_PLAYER_TOKEN`.
+
+## Not built yet
+- Web UI (a design exists from the mobile session, not in this repo).
+- MCP server.
+- Queue persistence across Pi reboot, shuffle, offline cache, multiple profiles, history, combined sinks.
