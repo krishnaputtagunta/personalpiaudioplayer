@@ -2,7 +2,7 @@
 
 Spec: `docs/spec.md`. Backend: `backend/` (FastAPI). Target runtime is a Raspberry Pi (`kppi1`).
 
-## Do not run Python on the Windows host
+## Do not run Python on the Windows host (for now)
 This Windows machine has no Python and the user does not want any run here. Do not install Python, run
 `python`/`pip`/`uvicorn`/`pytest`, or create venvs locally. Syntax checks, imports, tests and running the
 server all happen on the Pi over SSH.
