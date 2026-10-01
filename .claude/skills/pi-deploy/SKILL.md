@@ -59,10 +59,11 @@ Safe without sound: search, favorites, tags, playlists, queue edits, repeat, sle
 - Creating enabled schedules (they fire for real) — delete every schedule, playlist, favorite and tag created while
   testing, and turn repeat back to `off`.
 
-## Systemd (not installed yet)
+## Systemd (installed and enabled on the Pi; linger on)
 Units are in `backend/deploy/`: copy to `~/.config/systemd/user/`, `systemctl --user daemon-reload`,
 `systemctl --user enable --now mpv-idle pi-player`, `sudo loginctl enable-linger krishna`.
 Logs then: `journalctl --user -u pi-player -f`. The unit paths point at `~/projects/pidev/backend`.
 
 ## Known gaps
-CEC wake, real playback, speaker switching and the scheduler firing are still untested on hardware.
+Tested on hardware: play/pause/seek/volume/mute, Bluetooth switching, queue next, favorite position saving. Still untested: CEC wake (cec-utils not installed), scheduler firing at its time, auto-advance on natural track end, reboot survival.
+After `git push pi main`, restart with `ssh pi "systemctl --user restart pi-player"` (do not use `pkill -f` over ssh: it matches its own shell).
