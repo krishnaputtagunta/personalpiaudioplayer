@@ -67,3 +67,12 @@ Logs then: `journalctl --user -u pi-player -f`. The unit paths point at `~/proje
 ## Known gaps
 Tested on hardware: play/pause/seek/volume/mute, Bluetooth switching, queue next, favorite position saving. Still untested: CEC wake (cec-utils not installed), scheduler firing at its time, auto-advance on natural track end, reboot survival.
 After `git push pi main`, restart with `ssh pi "systemctl --user restart pi-player"` (do not use `pkill -f` over ssh: it matches its own shell).
+
+## Testing the web UI (backend/static: index.html, app.css, app.js, mock.js)
+- Edit locally, `git push pi main`; FastAPI serves `static/` from disk, so a browser refresh picks it up (no restart).
+- Open `http://192.168.4.24:8000/?mock=1` in the built-in browser pane (`preview_start` with that url, then
+  `resize_window` preset `mobile`; reset to `desktop` after). `?mock=1` swaps `fetch` for `mock.js`, an in-browser fake of
+  the whole API (fresh state on each load, no sound, no Pi data touched). Keep `mock.js` in sync with `api.py`.
+- Without `?mock=1` the UI talks to the real backend: reads and searches are fine; play/volume/speaker actions make sound (ask first).
+- Fast checks: drive the page with `javascript_tool` (call `.click()` on elements, `await` short sleeps, read `S`, `api(...)`),
+  then screenshot at scale 0.5. Take one `screenshot` before any `coordinate` click.

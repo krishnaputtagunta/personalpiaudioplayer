@@ -565,7 +565,7 @@ mainEl.addEventListener('pointerdown', (e) => {
   const row = e.target.closest('.row[data-id],.row[data-pl]');
   if (!row || e.target.closest('button')) return;
   lpStart = { x: e.clientX, y: e.clientY };
-  lpTimer = setTimeout(() => { lpFired = true; if (navigator.vibrate) navigator.vibrate(15); rowMenu(row); }, 450);
+  lpTimer = setTimeout(() => { lpFired = true; try { navigator.vibrate && navigator.vibrate(15); } catch {} rowMenu(row); }, 450);
 });
 ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => mainEl.addEventListener(ev, () => clearTimeout(lpTimer)));
 mainEl.addEventListener('pointermove', (e) => { if (lpStart && Math.hypot(e.clientX - lpStart.x, e.clientY - lpStart.y) > 10) clearTimeout(lpTimer); });
