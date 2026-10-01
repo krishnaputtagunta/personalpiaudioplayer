@@ -1,0 +1,665 @@
+'use strict';
+/* Pi Player web client. Plain JS, no build step. Add ?mock=1 to run against the in-browser fake API (mock.js). */
+
+const qs = new URLSearchParams(location.search);
+const MOCK = qs.has('mock');
+if (qs.get('token')) { try { localStorage.setItem('pp_token', qs.get('token')); } catch {} }
+const TOKEN = (() => { try { return localStorage.getItem('pp_token'); } catch { return null; } })();
+
+async function api(method, path, body) {
+  if (MOCK) return window.mockApi(method, path, body);
+  const r = await fetch('/api' + path, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(TOKEN ? { Authorization: 'Bearer ' + TOKEN } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  let data = null;
+  try { data = await r.json(); } catch {}
+  if (!r.ok) {
+    const d = data && (data.error || data.detail);
+    throw new Error((Array.isArray(d) ? d.map((x) => x.msg).join('; ') : d) || r.statusText);
+  }
+  return data;
+}
+
+/* ---- helpers ------------------------------------------------------------------------- */
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (s) => {
+  if (s == null || isNaN(s)) return '–:––';
+  s = Math.max(0, Math.floor(s));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
+};
+function parseTime(str) {
+  const p = String(str).trim().split(':');
+  if (!p.length || p.length > 3 || p.some((x) => !/^\d+(\.\d+)?$/.test(x))) return NaN;
+  return p.reduce((acc, x) => acc * 60 + parseFloat(x), 0);
+}
+const hue = (id) => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+
+const P = {
+  play: 'M8 5v14l11-7z', pause: 'M6 19h4V5H6v14zm8-14v14h4V5h-4z', stop: 'M6 6h12v12H6z',
+  next: 'M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z',
+  star: 'M22 9.24l-7.19-.62L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27 18.18 21l-1.63-7.03L22 9.24zM12 15.4l-3.76 2.27 1-4.28-3.32-2.88 4.38-.38L12 6.1l1.71 4.04 4.38.38-3.32 2.88 1 4.28L12 15.4z',
+  starf: 'M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z',
+  queue: 'M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z',
+  repeat: 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z',
+  moon: 'M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z',
+  speaker: 'M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z',
+  tv: 'M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z',
+  jack: 'M12 1a9 9 0 0 0-9 9v7c0 1.66 1.34 3 3 3h3v-8H5v-2c0-3.87 3.13-7 7-7s7 3.13 7 7v2h-4v8h3c1.66 0 3-1.34 3-3v-7a9 9 0 0 0-9-9z',
+  bluetooth: 'M17.71 7.71L12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z',
+  tag: 'M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z',
+  plus: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
+  x: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+  down: 'M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z', up: 'M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z',
+  more: 'M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
+  search: 'M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z',
+  clock: 'M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z',
+  list: 'M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z',
+  muted: 'M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z',
+  vol: 'M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z',
+};
+const ic = (n, size = 24) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const spkIcon = (type) => ({ bluetooth: 'bluetooth', hdmi: 'tv', wired: 'jack' }[type] || 'speaker');
+
+let toastTimer;
+function toast(msg, isErr) {
+  const el = $('#toast');
+  el.textContent = msg; el.className = 'show' + (isErr ? ' err' : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.className = ''), isErr ? 4000 : 2200);
+}
+async function run(fn) { try { return await fn(); } catch (e) { toast(e.message || String(e), true); } }
+
+/* ---- state --------------------------------------------------------------------------- */
+const T = {}; // track metadata by id, filled as tracks are rendered
+const S = {
+  tab: 'search', libTab: 'tracks', np: null, npAt: 0, loading: null, tags: {},
+  results: null, favs: [], favMap: new Map(), playlists: [], schedules: [], speakers: [],
+  choiceId: null, drag: null, npOpen: false, speakerPending: null,
+};
+const curTrack = () => (S.np && S.np.state !== 'idle' ? S.np.track : null);
+const curPos = () => {
+  const n = S.np; if (!n || n.state === 'idle' || n.position == null) return 0;
+  const p = n.position + (n.state === 'playing' ? (performance.now() - S.npAt) / 1000 : 0);
+  return Math.min(p, n.duration || p);
+};
+
+async function poll() {
+  try {
+    const prev = curTrack();
+    S.np = await api('GET', '/now-playing'); S.npAt = performance.now();
+    const cur = curTrack();
+    if (cur && (!prev || prev.id !== cur.id)) { T[cur.id] = { ...T[cur.id], ...cur }; loadTags(cur.id); }
+  } catch (e) { /* offline; keep last state */ }
+  update();
+}
+async function loadFavs() { const d = await api('GET', '/favorites'); S.favs = d.favorites; S.favMap = new Map(S.favs.map((f) => [f.id, f])); S.favs.forEach((f) => (T[f.id] = { ...T[f.id], ...f })); }
+async function loadPlaylists() { S.playlists = (await api('GET', '/playlists')).playlists; }
+async function loadSchedules() { S.schedules = (await api('GET', '/schedules')).schedules; }
+async function loadSpeakers() { S.speakers = (await api('GET', '/speakers')).speakers; }
+async function loadTags(id) { try { S.tags[id] = (await api('GET', `/tracks/${encodeURIComponent(id)}/tags`)).tags; update(true); } catch {} }
+
+/* ---- rendering: main ----------------------------------------------------------------- */
+const artHtml = (t, cls = '') =>
+  `<div class="art ${cls}" style="--h:${hue(t.id)}">${t.thumbnail ? `<img src="${esc(t.thumbnail)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</div>`;
+
+function trackRow(t, ctx) {
+  T[t.id] = { ...T[t.id], ...t };
+  const cur = curTrack();
+  const isCur = cur && cur.id === t.id;
+  const fav = S.favMap.get(t.id);
+  const resume = ctx === 'fav' && fav && fav.saved_position > 5 ? ` · resume at ${fmt(fav.saved_position)}` : '';
+  const choice = ctx === 'fav' && S.choiceId === t.id && fav && fav.saved_position > 5
+    ? `<div class="choice"><button class="btn primary sm" data-a="resume" data-id="${esc(t.id)}">Resume at ${fmt(fav.saved_position)}</button>
+       <button class="btn sm" data-a="restart" data-id="${esc(t.id)}">Start over</button></div>` : '';
+  return `<div class="row${isCur ? ' current' : ''}" data-id="${esc(t.id)}" data-ctx="${ctx}" style="--h:${hue(t.id)}">
+    ${artHtml(t)}<div class="meta"><div class="t">${esc(t.title)}</div>
+    <div class="s">${esc(t.channel)}${t.duration ? ' · ' + fmt(t.duration) : ''}${resume}</div></div>
+    <button class="iconbtn sm ${fav ? 'on' : ''}" data-star="${esc(t.id)}" aria-label="${fav ? 'Remove favorite' : 'Add favorite'}">${ic(fav ? 'starf' : 'star')}</button></div>${choice}`;
+}
+
+function renderMain() {
+  const m = $('#main');
+  if (S.tab === 'search') {
+    const r = S.results;
+    if (S.searching) m.innerHTML = `<div class="empty"><div class="spin" style="margin:0 auto 12px"></div>Searching…</div>`;
+    else if (!r) m.innerHTML = `<div class="empty">Search YouTube, or paste a video or playlist link.</div>`;
+    else if (!r.results.length) m.innerHTML = `<div class="empty">No results.</div>`;
+    else m.innerHTML = (r.kind === 'playlist'
+      ? `<div class="banner"><div><b>${esc(r.title)}</b><small>Playlist · ${r.results.length} tracks</small></div>
+         <button class="btn primary sm" data-a="import">Import</button></div>` : '') + r.results.map((t) => trackRow(t, 'search')).join('');
+  } else if (S.tab === 'library') {
+    const seg = `<div class="seg"><button data-lib="tracks" class="${S.libTab === 'tracks' ? 'on' : ''}">Tracks</button><button data-lib="playlists" class="${S.libTab === 'playlists' ? 'on' : ''}">Playlists</button></div>`;
+    if (S.libTab === 'tracks') {
+      m.innerHTML = seg + (S.favs.length ? S.favs.map((t) => trackRow(t, 'fav')).join('') : `<div class="empty">Star a track to keep it here.<br>Long-press any track for more options.</div>`);
+    } else {
+      m.innerHTML = seg + `<button class="btn sm" data-a="newplaylist" style="margin:2px 0 10px">${ic('plus', 18)}&nbsp;New playlist</button>` +
+        (S.playlists.length ? S.playlists.map((p) => `<div class="row" data-pl="${p.id}"><div class="art" style="--h:${hue('pl' + p.id)}"></div>
+          <div class="meta"><div class="t">${esc(p.name)}</div><div class="s">${p.track_count} track${p.track_count === 1 ? '' : 's'}</div></div>
+          <button class="iconbtn sm" data-a="plmenu" data-pl="${p.id}" aria-label="Playlist options">${ic('more')}</button></div>`).join('')
+          : `<div class="empty">No playlists yet. Save the queue as a playlist, or paste a YouTube playlist link.</div>`);
+    }
+  } else {
+    m.innerHTML = `<button class="btn primary sm" data-a="newsched" style="margin:2px 0 12px">${ic('plus', 18)}&nbsp;New schedule</button>` +
+      (S.schedules.length ? S.schedules.map(schedRow).join('') : `<div class="empty">Schedules play things automatically, like the news at 7:30 on weekdays.</div>`);
+  }
+}
+
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+function daysLabel(d) {
+  const s = [...d].sort().join();
+  return s === '0,1,2,3,4,5,6' ? 'Every day' : s === '0,1,2,3,4' ? 'Weekdays' : s === '5,6' ? 'Weekends' : [...d].sort().map((i) => DAYS[i]).join(' ');
+}
+const destName = (id) => (S.speakers.find((s) => s.id === id) || {}).name;
+function itemLabel(it) {
+  if (it.type === 'search') return `🔍 “${it.searchQuery}”`;
+  if (it.type === 'playlist') return '☰ ' + ((S.playlists.find((p) => String(p.id) === String(it.targetId)) || {}).name || 'Playlist');
+  return '★ ' + ((T[it.targetId] || {}).title || 'Track');
+}
+function schedRow(s) {
+  const first = s.items[0] ? itemLabel(s.items[0]) : '';
+  const more = s.items.length > 1 ? ` +${s.items.length - 1} more` : '';
+  return `<div class="sched${s.enabled ? '' : ' off'}" data-sch="${s.id}">
+    <div class="time">${esc(s.time)}</div>
+    <div class="meta"><div style="font-weight:600">${esc(s.name || 'Schedule')}</div>
+      <div class="s">${daysLabel(s.days)} · ${s.duration_min} min${destName(s.destination_id) ? ' · ' + esc(destName(s.destination_id)) : ''}</div>
+      <div class="s">${esc(first)}${more}</div></div>
+    <button class="switch${s.enabled ? ' on' : ''}" data-a="schtoggle" data-sch="${s.id}" role="switch" aria-checked="${s.enabled}" aria-label="Enabled"></button></div>`;
+}
+
+/* ---- rendering: mini player + now playing -------------------------------------------- */
+let miniSig = '', npSig = '';
+function renderMini() {
+  const cur = curTrack(), loading = S.loading ? T[S.loading] : null;
+  const t = loading || cur;
+  const mini = $('#mini');
+  mini.hidden = !t || S.npOpen;
+  if (!t) { miniSig = ''; return; }
+  const playing = S.np && S.np.state === 'playing';
+  const sig = [t.id, !!loading, playing].join('|');
+  mini.style.setProperty('--h', hue(t.id));
+  if (sig === miniSig) return;
+  miniSig = sig;
+  mini.innerHTML = `<div class="card" data-a="opennp" style="--h:${hue(t.id)}">${artHtml(t)}
+    <div class="meta"><div class="t">${esc(t.title)}</div><div class="s">${loading ? 'Loading…' : esc(t.channel)}</div></div>
+    ${loading ? '<div class="iconbtn"><div class="spin"></div></div>'
+      : `<button class="iconbtn" data-a="toggle" aria-label="${playing ? 'Pause' : 'Play'}">${ic(playing ? 'pause' : 'play', 28)}</button>`}
+    <div class="bar" id="miniBar"></div></div>`;
+}
+
+function renderNP() {
+  const el = $('#np'), t = curTrack();
+  if (!t) { if (S.npOpen) closeNP(); return; }
+  const n = S.np, playing = n.state === 'playing';
+  el.classList.toggle('playing', playing);
+  el.style.setProperty('--h', hue(t.id));
+  const tags = S.tags[t.id] || [];
+  const fav = S.favMap.has(t.id);
+  const spk = S.speakers.find((s) => s.id === n.speaker);
+  const sig = [t.id, n.state, n.repeat, n.queue_length, n.muted, n.speaker, fav, tags.map((x) => x.id).join(), !!n.sleep_remaining, spk && spk.name].join('|');
+  if (sig === npSig) return;
+  npSig = sig;
+  const bgimg = t.thumbnail ? `style="background-image:url('${esc(t.thumbnail)}')"` : 'hidden';
+  $('#npBgImg').outerHTML = `<div class="bgimg" id="npBgImg" ${bgimg}></div>`;
+  $('#npWrap').innerHTML = `
+    <div class="top"><button class="iconbtn" data-a="closenp" aria-label="Close">${ic('down', 30)}</button>
+      <span class="lbl">Now playing</span>
+      <button class="iconbtn" data-a="speakers" aria-label="Output">${ic(spkIcon(spk && spk.type))}</button></div>
+    <div class="bigart">${t.thumbnail ? `<img src="${esc(t.thumbnail)}" alt="" onerror="this.remove()">` : ''}</div>
+    <div class="titlerow"><div class="tt"><div class="title">${esc(t.title)}</div><div class="chan">${esc(t.channel)}</div></div>
+      <button class="iconbtn ${fav ? 'on' : ''}" data-star="${esc(t.id)}" aria-label="Favorite">${ic(fav ? 'starf' : 'star', 26)}</button></div>
+    ${tags.length ? `<div class="tagrow">${tags.map((g) => `<button class="tagchip" data-a="gotag" data-pos="${g.position}"><b>${fmt(g.position)}</b>${esc(g.description)}</button>`).join('')}</div>` : ''}
+    <div class="scrub"><div class="track" id="scrub"><div class="fill" id="fill"></div>
+      ${tags.map((g) => `<div class="tick" style="left:${Math.min(100, (g.position / (n.duration || t.duration || 1)) * 100)}%"></div>`).join('')}
+      <div class="knob" id="knob"></div></div>
+      <div class="times"><span id="tcur">0:00</span><span id="tdur">${fmt(n.duration || t.duration)}</span></div></div>
+    <div class="transport">
+      <button class="iconbtn" data-a="stop" aria-label="Stop">${ic('stop', 26)}</button>
+      <button class="iconbtn txt10" data-a="seekrel" data-d="-10" aria-label="Back 10 seconds">−10</button>
+      <button class="iconbtn play" data-a="toggle" aria-label="${playing ? 'Pause' : 'Play'}">${ic(playing ? 'pause' : 'play', 38)}</button>
+      <button class="iconbtn txt10" data-a="seekrel" data-d="10" aria-label="Forward 10 seconds">+10</button>
+      <button class="iconbtn" data-a="next" aria-label="Next">${ic('next', 26)}</button></div>
+    <div class="tools">
+      <button class="iconbtn ${n.repeat !== 'off' ? 'on' : ''}" data-a="repeat" aria-label="Repeat">${ic('repeat')}<span class="sub">${n.repeat === 'one' ? 'one' : n.repeat === 'queue' ? 'queue' : ''}</span></button>
+      <button class="iconbtn" data-a="queue" aria-label="Queue">${ic('queue')}${n.queue_length ? `<span class="badge">${n.queue_length}</span>` : ''}</button>
+      <button class="iconbtn" data-a="tags" aria-label="Tags">${ic('tag')}${tags.length ? `<span class="badge">${tags.length}</span>` : ''}</button>
+      <button class="iconbtn ${n.sleep_remaining ? 'on' : ''}" data-a="sleep" aria-label="Sleep timer">${ic('moon')}<span class="sub" id="sleepSub"></span></button>
+      <button class="iconbtn" data-a="speakers" aria-label="Output">${ic('speaker')}</button></div>
+    <div class="vol"><button class="iconbtn sm" data-a="mute" aria-label="Mute">${ic(n.muted ? 'muted' : 'vol', 22)}</button>
+      <input type="range" id="volume" min="0" max="100" value="${n.volume}" aria-label="Volume"></div>`;
+  tickProgress(true);
+}
+
+function tickProgress(force) {
+  const n = S.np, t = curTrack();
+  if (!t) return;
+  const dur = n.duration || t.duration || 0;
+  const frac = S.drag != null ? S.drag : dur ? Math.min(1, curPos() / dur) : 0;
+  const pct = (frac * 100).toFixed(2) + '%';
+  const mb = $('#miniBar'); if (mb) mb.style.width = pct;
+  if (S.npOpen) {
+    const f = $('#fill'), k = $('#knob'); if (!f) return;
+    f.style.width = pct; k.style.left = pct;
+    $('#tcur').textContent = fmt(frac * dur);
+    const sub = $('#sleepSub'); if (sub) sub.textContent = n.sleep_remaining ? Math.ceil(Math.max(0, n.sleep_remaining - (performance.now() - S.npAt) / 1000) / 60) + 'm' : '';
+    const v = $('#volume'); if (v && document.activeElement !== v && force !== 'skipvol') v.value = n.volume;
+  }
+}
+
+let mainSig = '';
+function update(forceNP) {
+  const cur = curTrack();
+  const ms = [S.tab, cur && cur.id, S.np && S.np.state].join('|');
+  if (ms !== mainSig) { mainSig = ms; if (S.tab !== 'schedules') renderMain(); }
+  renderMini();
+  if (S.npOpen) { if (forceNP) npSig = ''; renderNP(); }
+  const spk = S.speakers.find((s) => S.np && s.id === S.np.speaker);
+  $('#speakerLbl').textContent = spk ? spk.name : 'Output';
+  $('#speakerChip svg').innerHTML = `<path d="${P[spkIcon(spk && spk.type)]}"/>`;
+  tickProgress();
+}
+function refreshAll() { mainSig = ''; npSig = ''; miniSig = ''; update(); }
+
+/* ---- navigation ---------------------------------------------------------------------- */
+function setTab(tab) {
+  S.tab = tab; S.choiceId = null;
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  $('#searchbox').hidden = tab !== 'search';
+  $('#pageTitle').hidden = tab === 'search';
+  $('#pageTitle').textContent = tab === 'library' ? 'Favorites' : 'Schedules';
+  mainSig = ''; update(); renderMain();
+  if (tab === 'library') run(async () => { await Promise.all([loadFavs(), loadPlaylists()]); renderMain(); });
+  if (tab === 'schedules') run(async () => { await Promise.all([loadSchedules(), loadPlaylists(), loadSpeakers(), loadFavs()]); renderMain(); });
+}
+function openNP() { if (!curTrack()) return; S.npOpen = true; $('#np').classList.add('open'); $('#mini').hidden = true; npSig = ''; renderNP(); tickProgress(); }
+function closeNP() { S.npOpen = false; $('#np').classList.remove('open'); miniSig = ''; update(); }
+
+/* ---- actions ------------------------------------------------------------------------- */
+const enc = encodeURIComponent;
+async function playTrack(t, start = 0) {
+  T[t.id] = { ...T[t.id], ...t };
+  S.loading = t.id; update();
+  try { await api('POST', `/play/${enc(t.id)}?start=${Math.floor(start)}`); await poll(); }
+  catch (e) { toast(e.message, true); }
+  finally { S.loading = null; refreshAll(); }
+}
+async function toggleFav(t) {
+  if (!t) return;
+  await run(async () => {
+    if (S.favMap.has(t.id)) await api('DELETE', `/favorites/${enc(t.id)}`);
+    else await api('PUT', `/favorites/${enc(t.id)}`, { track: slim(t) });
+    await loadFavs(); refreshAll();
+    if (S.tab === 'library') renderMain();
+  });
+}
+const slim = (t) => ({ id: t.id, title: t.title || '', channel: t.channel || '', duration: t.duration ?? null, thumbnail: t.thumbnail ?? null });
+
+async function transport(a, d) {
+  await run(async () => {
+    if (a === 'toggle') { const playing = S.np && S.np.state === 'playing'; await api('POST', playing ? '/pause' : '/resume'); }
+    else if (a === 'stop') await api('POST', '/stop');
+    else if (a === 'next') await api('POST', '/next');
+    else if (a === 'seekrel') await api('POST', `/seek-relative/${d}`);
+    else if (a === 'repeat') { const next = { off: 'one', one: 'queue', queue: 'off' }[S.np.repeat]; await api('POST', '/repeat', { mode: next }); toast('Repeat: ' + next); }
+    else if (a === 'mute') await api('POST', '/mute', {});
+    await poll();
+  });
+}
+
+function rowTap(id, ctx) {
+  const t = T[id]; if (!t) return;
+  if (ctx === 'fav') {
+    const f = S.favMap.get(id);
+    if (f && f.saved_position > 5) { S.choiceId = S.choiceId === id ? null : id; renderMain(); return; }
+  }
+  playTrack(t);
+}
+
+/* ---- sheets -------------------------------------------------------------------------- */
+const sheetRoot = $('#sheetRoot');
+function openSheet(html, mount) {
+  sheetRoot.innerHTML = `<div class="scrim"></div><div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
+  sheetRoot.classList.add('open');
+  $('.scrim', sheetRoot).onclick = closeSheet;
+  const sh = $('.sheet', sheetRoot);
+  if (mount) mount(sh);
+  return sh;
+}
+function closeSheet() { sheetRoot.classList.remove('open'); sheetRoot.innerHTML = ''; }
+function delegate(el, sel, fn) { el.addEventListener('click', (e) => { const t = e.target.closest(sel); if (t && el.contains(t)) fn(t, e); }); }
+
+function promptSheet(title, label, value = '', okText = 'Save') {
+  return new Promise((res) => {
+    openSheet(`<h3>${esc(title)}</h3><input class="field" id="pv" value="${esc(value)}" placeholder="${esc(label)}" maxlength="120" autocomplete="off">
+      <div class="btnrow"><button class="btn" data-x="cancel">Cancel</button><button class="btn primary" data-x="ok">${esc(okText)}</button></div>`, (sh) => {
+      const i = $('#pv', sh); i.focus(); i.select();
+      const done = (v) => { closeSheet(); res(v); };
+      $('[data-x=cancel]', sh).onclick = () => done(null);
+      $('[data-x=ok]', sh).onclick = () => done(i.value.trim() || null);
+      i.onkeydown = (e) => { if (e.key === 'Enter') done(i.value.trim() || null); };
+      $('.scrim', sheetRoot).onclick = () => done(null);
+    });
+  });
+}
+function confirmSheet(title, okText = 'Delete') {
+  return new Promise((res) => {
+    openSheet(`<h3>${esc(title)}</h3><div class="btnrow split"><button class="btn" data-x="cancel">Cancel</button><button class="btn danger" data-x="ok">${esc(okText)}</button></div>`, (sh) => {
+      $('[data-x=cancel]', sh).onclick = () => { closeSheet(); res(false); };
+      $('[data-x=ok]', sh).onclick = () => { closeSheet(); res(true); };
+      $('.scrim', sheetRoot).onclick = () => { closeSheet(); res(false); };
+    });
+  });
+}
+function menuSheet(headerHtml, items) {
+  openSheet(`${headerHtml ? `<div class="hdr">${headerHtml}</div>` : ''}${items.map((it, i) =>
+    `<button class="menuitem${it.danger ? ' danger' : ''}${it.on ? ' on' : ''}" data-i="${i}">${it.icon ? ic(it.icon, 22) : ''}<span class="grow">${esc(it.label)}</span>${it.note ? `<small>${esc(it.note)}</small>` : ''}</button>`).join('')}`,
+  (sh) => delegate(sh, '.menuitem', (b) => { const it = items[+b.dataset.i]; closeSheet(); it.fn && it.fn(); }));
+}
+const trackHeader = (t) => `${artHtml(t)}<div class="meta"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.channel)}</div></div>`;
+
+function trackMenu(t, ctx) {
+  const fav = S.favMap.has(t.id);
+  menuSheet(trackHeader(t), [
+    { icon: 'play', label: 'Play now', fn: () => playTrack(t) },
+    { icon: 'next', label: 'Play next', fn: () => queueAdd(t, true) },
+    { icon: 'queue', label: 'Add to queue', fn: () => queueAdd(t, false) },
+    { icon: 'list', label: 'Add to playlist…', fn: () => addToPlaylistSheet(t) },
+    { icon: 'tag', label: 'Tags…', fn: () => tagsSheet(t) },
+    { icon: fav ? 'starf' : 'star', label: fav ? 'Remove favorite' : 'Add favorite', danger: fav && ctx === 'fav', fn: () => toggleFav(t) },
+  ]);
+}
+const queueAdd = (t, next) => run(async () => { await api('POST', '/queue', { track: slim(t), next }); toast(next ? 'Playing next' : 'Added to queue'); await poll(); });
+
+async function addToPlaylistSheet(t) {
+  await run(loadPlaylists);
+  menuSheet(trackHeader(t), [
+    ...S.playlists.map((p) => ({ icon: 'list', label: p.name, note: `${p.track_count}`, fn: () => run(async () => { await api('POST', `/playlists/${p.id}/tracks`, slim(t)); toast('Added to ' + p.name); await loadPlaylists(); }) })),
+    { icon: 'plus', label: 'New playlist…', fn: async () => { const name = await promptSheet('New playlist', 'Name'); if (name) run(async () => { await api('POST', '/playlists', { name, tracks: [slim(t)] }); toast('Created ' + name); await loadPlaylists(); }); } },
+  ]);
+}
+
+/* tags --------------------------------------------------------------------------------- */
+async function tagsSheet(t) {
+  await run(async () => { S.tags[t.id] = (await api('GET', `/tracks/${enc(t.id)}/tags`)).tags; });
+  const isCur = curTrack() && curTrack().id === t.id;
+  const draw = () => {
+    const tags = S.tags[t.id] || [];
+    const sh = openSheet(`<div class="hdr">${trackHeader(t)}</div>
+      ${tags.length ? tags.map((g) => `<div class="qrow"><div class="meta" data-go="${g.position}" style="cursor:pointer"><div class="t"><span style="color:var(--accent)">${fmt(g.position)}</span>&nbsp; ${esc(g.description)}</div></div>
+        <button class="iconbtn sm" data-del="${g.id}" aria-label="Delete tag">${ic('x', 20)}</button></div>`).join('') : '<div class="sub" style="margin:8px 0">No tags yet.</div>'}
+      <label class="lbl" for="tgt">Time (m:ss)</label><input class="field" id="tgt" inputmode="text" placeholder="1:23" value="${isCur ? fmt(curPos()) : ''}" autocomplete="off">
+      <label class="lbl" for="tgd">Description</label><input class="field" id="tgd" maxlength="300" placeholder="The guitar solo" autocomplete="off">
+      <div class="btnrow"><button class="btn" data-x="close">Done</button><button class="btn primary" data-x="add">Add tag</button></div>`);
+    $('[data-x=close]', sh).onclick = closeSheet;
+    $('[data-x=add]', sh).onclick = () => run(async () => {
+      const secs = parseTime($('#tgt', sh).value);
+      if (isNaN(secs)) throw new Error('Enter time like 1:23');
+      await api('POST', `/tracks/${enc(t.id)}/tags`, { position: secs, description: $('#tgd', sh).value.trim() });
+      S.tags[t.id] = (await api('GET', `/tracks/${enc(t.id)}/tags`)).tags; draw(); update(true);
+    });
+    delegate(sh, '[data-del]', (b) => run(async () => { await api('DELETE', `/tags/${b.dataset.del}`); S.tags[t.id] = (await api('GET', `/tracks/${enc(t.id)}/tags`)).tags; draw(); update(true); }));
+    delegate(sh, '[data-go]', (b) => { closeSheet(); playFrom(t, +b.dataset.go); });
+  };
+  draw();
+}
+// Play a track from a position: seek if it's already loaded, else load it first (tags work while idle too).
+function playFrom(t, pos) {
+  const cur = curTrack();
+  if (cur && cur.id === t.id) run(async () => { await api('POST', `/seek/${pos}`); if (S.np.state === 'paused') await api('POST', '/resume'); await poll(); });
+  else playTrack(t, pos);
+}
+
+/* queue -------------------------------------------------------------------------------- */
+async function queueSheet() {
+  const draw = async () => {
+    const q = (await api('GET', '/queue')).queue;
+    const sh = openSheet(`<h3>Up next</h3>${q.length ? q.map((t, i) => `<div class="qrow" style="--h:${hue(t.id)}">${artHtml(t)}
+        <div class="meta" data-play="${i}" style="cursor:pointer"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.channel)}</div></div>
+        <button class="iconbtn sm" data-mv="${i}" data-to="${i - 1}" ${i === 0 ? 'disabled style="opacity:.3"' : ''} aria-label="Move up">${ic('up', 20)}</button>
+        <button class="iconbtn sm" data-mv="${i}" data-to="${i + 1}" ${i === q.length - 1 ? 'disabled style="opacity:.3"' : ''} aria-label="Move down">${ic('down', 20)}</button>
+        <button class="iconbtn sm" data-rm="${i}" aria-label="Remove">${ic('x', 20)}</button></div>`).join('')
+      : '<div class="sub">The queue is empty. Long-press a track to add it.</div>'}
+      <div class="btnrow split"><button class="btn" data-x="clear" ${q.length ? '' : 'disabled'}>Clear</button><button class="btn primary" data-x="save" ${q.length ? '' : 'disabled'}>Save as playlist</button></div>`);
+    delegate(sh, '[data-play]', (b) => run(async () => { closeSheet(); S.loading = q[+b.dataset.play].id; T[S.loading] = q[+b.dataset.play]; update(); try { await api('POST', `/queue/play/${b.dataset.play}`); } finally { S.loading = null; } await poll(); refreshAll(); }));
+    delegate(sh, '[data-mv]', (b) => run(async () => { await api('POST', '/queue/move', { from_index: +b.dataset.mv, to_index: +b.dataset.to }); await draw(); }));
+    delegate(sh, '[data-rm]', (b) => run(async () => { await api('DELETE', `/queue/${b.dataset.rm}`); await draw(); await poll(); }));
+    $('[data-x=clear]', sh).onclick = () => run(async () => { await api('POST', '/queue/clear'); await draw(); await poll(); });
+    $('[data-x=save]', sh).onclick = async () => {
+      const name = await promptSheet('Save queue as playlist', 'Playlist name');
+      if (name) run(async () => { await api('POST', '/queue/save-as-playlist', { name, include_current: !!curTrack() }); toast('Saved “' + name + '”'); await loadPlaylists(); });
+    };
+  };
+  await run(draw);
+}
+
+/* speakers, sleep ---------------------------------------------------------------------- */
+async function speakersSheet() {
+  await run(loadSpeakers);
+  const draw = () => {
+    const sh = openSheet(`<h3>Play on</h3>${S.speakers.map((s) => {
+      const pending = S.speakerPending === s.id;
+      const status = pending ? (s.type === 'hdmi' ? 'Waking TV…' : 'Connecting…') : s.active ? 'Connected' : s.available ? '' : 'Not available';
+      return `<button class="menuitem${s.active ? ' on' : ''}" data-spk="${s.id}">${ic(spkIcon(s.type), 22)}<span class="grow">${esc(s.name)}</span><small>${status}</small>${pending ? '<div class="spin"></div>' : ''}</button>`;
+    }).join('') || '<div class="sub">No speakers configured. Add some to speakers.json on the Pi.</div>'}`);
+    delegate(sh, '[data-spk]', async (b) => {
+      if (S.speakerPending) return;
+      S.speakerPending = b.dataset.spk; draw();
+      try { await api('POST', `/speakers/${enc(b.dataset.spk)}`); toast('Switched output'); }
+      catch (e) { toast(e.message, true); }
+      S.speakerPending = null; await loadSpeakers(); await poll(); if (sheetRoot.classList.contains('open')) draw();
+    });
+  };
+  draw();
+}
+function sleepSheet() {
+  const active = S.np && S.np.sleep_remaining;
+  menuSheet(null, [
+    ...[15, 30, 45, 60, 90].map((m) => ({ icon: 'moon', label: `${m} minutes`, fn: () => run(async () => { await api('POST', '/sleep', { minutes: m }); toast(`Stopping in ${m} min`); await poll(); }) })),
+    ...(active ? [{ icon: 'x', label: 'Cancel timer', danger: true, fn: () => run(async () => { await api('DELETE', '/sleep'); await poll(); }) }] : []),
+  ]);
+}
+
+/* playlists ---------------------------------------------------------------------------- */
+function playlistMenu(id) {
+  const p = S.playlists.find((x) => x.id === +id); if (!p) return;
+  menuSheet(`<div class="meta"><div class="t">${esc(p.name)}</div><div class="s">${p.track_count} tracks</div></div>`, [
+    { icon: 'play', label: 'Play', fn: () => playPlaylist(p) },
+    { icon: 'list', label: 'Edit tracks', fn: () => playlistEditor(p.id) },
+    { icon: 'tag', label: 'Rename', fn: async () => { const n = await promptSheet('Rename playlist', 'Name', p.name); if (n) run(async () => { await api('PATCH', `/playlists/${p.id}`, { name: n }); await loadPlaylists(); renderMain(); }); } },
+    { icon: 'x', label: 'Delete', danger: true, fn: async () => { if (await confirmSheet(`Delete “${p.name}”?`)) run(async () => { await api('DELETE', `/playlists/${p.id}`); await loadPlaylists(); renderMain(); }); } },
+  ]);
+}
+async function playPlaylist(p) {
+  S.loading = '__pl'; T.__pl = { id: '__pl', title: p.name, channel: 'Playlist' }; update();
+  try { await api('POST', `/playlists/${p.id}/play`); await poll(); } catch (e) { toast(e.message, true); } finally { S.loading = null; refreshAll(); }
+}
+async function playlistEditor(id) {
+  let pl = await run(() => api('GET', `/playlists/${id}`)); if (!pl) return;
+  const draw = () => {
+    const sh = openSheet(`<h3>${esc(pl.name)}</h3>${pl.tracks.length ? pl.tracks.map((t, i) => `<div class="qrow" style="--h:${hue(t.id)}">${artHtml(t)}
+        <div class="meta"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.channel)}</div></div>
+        <button class="iconbtn sm" data-mv="${i}" data-to="${i - 1}" ${i === 0 ? 'disabled style="opacity:.3"' : ''} aria-label="Move up">${ic('up', 20)}</button>
+        <button class="iconbtn sm" data-mv="${i}" data-to="${i + 1}" ${i === pl.tracks.length - 1 ? 'disabled style="opacity:.3"' : ''} aria-label="Move down">${ic('down', 20)}</button>
+        <button class="iconbtn sm" data-rm="${i}" aria-label="Remove">${ic('x', 20)}</button></div>`).join('') : '<div class="sub">Empty. Long-press tracks elsewhere and choose “Add to playlist…”.</div>'}
+      <div class="btnrow"><button class="btn" data-x="cancel">Cancel</button><button class="btn primary" data-x="save">Save</button></div>`);
+    delegate(sh, '[data-mv]', (b) => { const a = +b.dataset.mv, to = +b.dataset.to; pl.tracks.splice(to, 0, pl.tracks.splice(a, 1)[0]); draw(); });
+    delegate(sh, '[data-rm]', (b) => { pl.tracks.splice(+b.dataset.rm, 1); draw(); });
+    $('[data-x=cancel]', sh).onclick = closeSheet;
+    $('[data-x=save]', sh).onclick = () => run(async () => { await api('PUT', `/playlists/${id}/tracks`, { tracks: pl.tracks.map(slim) }); await loadPlaylists(); closeSheet(); renderMain(); toast('Saved'); });
+  };
+  draw();
+}
+
+/* schedules ---------------------------------------------------------------------------- */
+function scheduleSheet(existing) {
+  const draft = existing ? JSON.parse(JSON.stringify(existing))
+    : { name: '', enabled: true, time: '07:00', days: [0, 1, 2, 3, 4], duration_min: 30, destination_id: (S.np && S.np.speaker) || (S.speakers[0] && S.speakers[0].id) || null, items: [] };
+  let adding = null;
+  const draw = () => {
+    const sh = openSheet(`<h3>${existing ? 'Edit schedule' : 'New schedule'}</h3>
+      <label class="lbl" for="sn">Name</label><input class="field" id="sn" value="${esc(draft.name)}" placeholder="Morning news" maxlength="60" autocomplete="off">
+      <label class="lbl" for="st">Start time</label><input class="field" id="st" type="time" step="60" value="${esc(draft.time)}">
+      <label class="lbl">Days</label><div class="days">${DAYS.map((d, i) => `<button data-day="${i}" class="${draft.days.includes(i) ? 'on' : ''}" aria-pressed="${draft.days.includes(i)}">${d[0]}</button>`).join('')}</div>
+      <label class="lbl" for="sd">Total duration (minutes) — playback hard-stops after this</label><input class="field" id="sd" type="number" min="1" max="1440" inputmode="numeric" value="${draft.duration_min}">
+      <label class="lbl" for="sdest">Play through</label><select class="field" id="sdest"><option value="">Current output</option>${S.speakers.map((s) => `<option value="${esc(s.id)}" ${s.id === draft.destination_id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+      <label class="lbl">Plays in order</label>
+      ${draft.items.map((it, i) => `<div class="itemcard"><div class="meta">${esc(itemLabel(it))}<small>${it.type === 'search' ? 'searched fresh each time, top result' : it.type}</small></div>
+        <button class="iconbtn sm" data-mv="${i}" data-to="${i - 1}" ${i === 0 ? 'disabled style="opacity:.3"' : ''} aria-label="Move up">${ic('up', 18)}</button>
+        <button class="iconbtn sm" data-mv="${i}" data-to="${i + 1}" ${i === draft.items.length - 1 ? 'disabled style="opacity:.3"' : ''} aria-label="Move down">${ic('down', 18)}</button>
+        <button class="iconbtn sm" data-rm="${i}" aria-label="Remove">${ic('x', 18)}</button></div>`).join('')}
+      ${adding ? addItemHtml() : `<button class="btn sm" data-x="additem">${ic('plus', 18)}&nbsp;Add item</button>`}
+      <div class="btnrow split" style="margin-top:22px">${existing ? '<button class="btn danger" data-x="delete">Delete</button><button class="btn" data-x="run">Run now</button>' : ''}<button class="btn primary" data-x="save">Save</button></div>`);
+    const sync = () => { draft.name = $('#sn', sh).value; draft.time = $('#st', sh).value; draft.duration_min = parseInt($('#sd', sh).value, 10) || 0; draft.destination_id = $('#sdest', sh).value || null; };
+    delegate(sh, '[data-day]', (b) => { sync(); const d = +b.dataset.day; draft.days = draft.days.includes(d) ? draft.days.filter((x) => x !== d) : [...draft.days, d]; draw(); });
+    delegate(sh, '[data-mv]', (b) => { sync(); const a = +b.dataset.mv, to = +b.dataset.to; draft.items.splice(to, 0, draft.items.splice(a, 1)[0]); draw(); });
+    delegate(sh, '[data-rm]', (b) => { sync(); draft.items.splice(+b.dataset.rm, 1); draw(); });
+    const add = $('[data-x=additem]', sh); if (add) add.onclick = () => { sync(); adding = { type: 'search', targetId: '', query: '' }; draw(); };
+    if (adding) bindAddItem(sh, sync);
+    const save = $('[data-x=save]', sh);
+    save.onclick = () => run(async () => {
+      sync();
+      if (!draft.time) throw new Error('Pick a start time');
+      if (!draft.days.length) throw new Error('Pick at least one day');
+      if (draft.duration_min < 1) throw new Error('Enter a duration in minutes');
+      if (!draft.items.length) throw new Error('Add at least one item to play');
+      const body = { name: draft.name.trim(), enabled: draft.enabled, time: draft.time, days: draft.days, duration_min: draft.duration_min, destination_id: draft.destination_id, items: draft.items };
+      if (existing) await api('PUT', `/schedules/${existing.id}`, body); else await api('POST', '/schedules', body);
+      await loadSchedules(); closeSheet(); mainSig = ''; renderMain(); toast('Schedule saved');
+    });
+    const del = $('[data-x=delete]', sh);
+    if (del) del.onclick = async () => { if (await confirmSheet('Delete this schedule?')) run(async () => { await api('DELETE', `/schedules/${existing.id}`); await loadSchedules(); renderMain(); }); };
+    const rn = $('[data-x=run]', sh);
+    if (rn) rn.onclick = () => run(async () => { closeSheet(); toast('Starting schedule…'); await api('POST', `/schedules/${existing.id}/run`); await poll(); });
+  };
+  const addItemHtml = () => `<div class="itemcard" style="display:block;padding:12px">
+      <div class="seg" style="margin-top:0">${['search', 'track', 'playlist'].map((k) => `<button data-kind="${k}" class="${adding.type === k ? 'on' : ''}">${{ search: 'Search', track: 'Favorite', playlist: 'Playlist' }[k]}</button>`).join('')}</div>
+      ${adding.type === 'search' ? `<input class="field" id="aq" placeholder="morning news briefing" value="${esc(adding.query)}" autocomplete="off"><div class="sub" style="margin:6px 0 0">Searched again every time it runs; the top result plays.</div>`
+        : adding.type === 'track' ? `<select class="field" id="at"><option value="">Choose a favorite…</option>${S.favs.map((f) => `<option value="${esc(f.id)}" ${f.id === adding.targetId ? 'selected' : ''}>${esc(f.title)}</option>`).join('')}</select>`
+        : `<select class="field" id="at"><option value="">Choose a playlist…</option>${S.playlists.map((p) => `<option value="${p.id}" ${String(p.id) === String(adding.targetId) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`}
+      <div class="btnrow"><button class="btn sm" data-x="canceladd">Cancel</button><button class="btn primary sm" data-x="confirmadd">Add to sequence</button></div></div>`;
+  const bindAddItem = (sh, sync) => {
+    delegate(sh, '[data-kind]', (b) => { sync(); adding.type = b.dataset.kind; adding.targetId = ''; draw(); });
+    $('[data-x=canceladd]', sh).onclick = () => { sync(); adding = null; draw(); };
+    $('[data-x=confirmadd]', sh).onclick = () => {
+      sync();
+      if (adding.type === 'search') {
+        const q = $('#aq', sh).value.trim(); if (!q) return toast('Type a search', true);
+        draft.items.push({ type: 'search', targetId: null, searchQuery: q });
+      } else {
+        const v = $('#at', sh).value; if (!v) return toast('Choose one', true);
+        draft.items.push({ type: adding.type, targetId: v, searchQuery: null });
+      }
+      adding = null; draw();
+    };
+  };
+  Promise.all([loadSpeakers(), loadPlaylists(), loadFavs()]).catch(() => {}).then(draw);
+}
+
+/* ---- events -------------------------------------------------------------------------- */
+let lpTimer = null, lpFired = false, lpStart = null;
+const mainEl = $('#main');
+mainEl.addEventListener('pointerdown', (e) => {
+  lpFired = false;
+  const row = e.target.closest('.row[data-id],.row[data-pl]');
+  if (!row || e.target.closest('button')) return;
+  lpStart = { x: e.clientX, y: e.clientY };
+  lpTimer = setTimeout(() => { lpFired = true; if (navigator.vibrate) navigator.vibrate(15); rowMenu(row); }, 450);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => mainEl.addEventListener(ev, () => clearTimeout(lpTimer)));
+mainEl.addEventListener('pointermove', (e) => { if (lpStart && Math.hypot(e.clientX - lpStart.x, e.clientY - lpStart.y) > 10) clearTimeout(lpTimer); });
+mainEl.addEventListener('contextmenu', (e) => {
+  const row = e.target.closest('.row[data-id],.row[data-pl]');
+  if (row) { e.preventDefault(); clearTimeout(lpTimer); lpFired = true; rowMenu(row); }
+});
+function rowMenu(row) { if (row.dataset.pl) playlistMenu(row.dataset.pl); else trackMenu(T[row.dataset.id], row.dataset.ctx); }
+
+mainEl.addEventListener('click', (e) => {
+  if (lpFired) { lpFired = false; return; }
+  const star = e.target.closest('[data-star]'); if (star) return toggleFav(T[star.dataset.star]);
+  const lib = e.target.closest('[data-lib]'); if (lib) { S.libTab = lib.dataset.lib; renderMain(); return; }
+  const a = e.target.closest('[data-a]');
+  if (a) {
+    const act = a.dataset.a;
+    if (act === 'resume' || act === 'restart') { const f = S.favMap.get(a.dataset.id); S.choiceId = null; renderMain(); return playTrack(T[a.dataset.id], act === 'resume' ? f.saved_position : 0); }
+    if (act === 'import') return importPlaylist();
+    if (act === 'newplaylist') return promptSheet('New playlist', 'Name').then((name) => name && run(async () => { await api('POST', '/playlists', { name, tracks: [] }); await loadPlaylists(); renderMain(); }));
+    if (act === 'plmenu') return playlistMenu(a.dataset.pl);
+    if (act === 'newsched') return scheduleSheet(null);
+    if (act === 'schtoggle') {
+      const s = S.schedules.find((x) => x.id === +a.dataset.sch);
+      return run(async () => { await api('PUT', `/schedules/${s.id}`, { ...s, enabled: !s.enabled }); await loadSchedules(); renderMain(); });
+    }
+  }
+  const sch = e.target.closest('.sched[data-sch]'); if (sch) return scheduleSheet(S.schedules.find((x) => x.id === +sch.dataset.sch));
+  const pl = e.target.closest('.row[data-pl]'); if (pl) return playPlaylist(S.playlists.find((x) => x.id === +pl.dataset.pl));
+  const row = e.target.closest('.row[data-id]'); if (row) rowTap(row.dataset.id, row.dataset.ctx);
+});
+
+async function importPlaylist() {
+  const r = S.results; if (!r || r.kind !== 'playlist') return;
+  const name = await promptSheet('Import playlist', 'Playlist name', r.title, 'Import');
+  if (!name) return;
+  await run(async () => { toast('Importing…'); await api('POST', '/playlists/import', { url: r.url, name }); await loadPlaylists(); S.libTab = 'playlists'; setTab('library'); toast(`Imported “${name}”`); });
+}
+
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('#mini [data-a], #np [data-a], #top [data-a]'); if (!a) { const star = e.target.closest('#np [data-star]'); if (star) toggleFav(T[star.dataset.star]); return; }
+  e.stopPropagation();
+  const act = a.dataset.a;
+  if (act === 'opennp') return openNP();
+  if (act === 'closenp') return closeNP();
+  if (['toggle', 'stop', 'next', 'seekrel', 'repeat', 'mute'].includes(act)) return transport(act, a.dataset.d);
+  if (act === 'queue') return queueSheet();
+  if (act === 'sleep') return sleepSheet();
+  if (act === 'speakers') return speakersSheet();
+  if (act === 'tags') return tagsSheet(curTrack());
+  if (act === 'gotag') return playFrom(curTrack(), +a.dataset.pos);
+}, true);
+
+document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
+$('#speakerChip').onclick = speakersSheet;
+
+$('#q').addEventListener('keydown', async (e) => {
+  if (e.key !== 'Enter') return;
+  const q = e.target.value.trim(); if (!q) return;
+  e.target.blur();
+  S.searching = true; S.results = null; renderMain();
+  try { S.results = await api('GET', `/search?q=${enc(q)}&limit=12`); }
+  catch (err) { toast(err.message, true); S.results = { kind: 'search', results: [] }; }
+  S.searching = false; renderMain();
+});
+
+/* scrubbing (tap or drag) + volume slider */
+const npEl = $('#np');
+npEl.addEventListener('pointerdown', (e) => {
+  const track = e.target.closest('#scrub'); if (!track) return;
+  const frac = (ev) => { const r = track.getBoundingClientRect(); return Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)); };
+  track.setPointerCapture(e.pointerId);
+  S.drag = frac(e); tickProgress();
+  const move = (ev) => { S.drag = frac(ev); tickProgress(); };
+  const up = async (ev) => {
+    track.removeEventListener('pointermove', move); track.removeEventListener('pointerup', up); track.removeEventListener('pointercancel', up);
+    const dur = (S.np && S.np.duration) || 0, f = frac(ev);
+    S.np.position = f * dur; S.npAt = performance.now(); S.drag = null; tickProgress();
+    await run(async () => { await api('POST', `/seek/${(f * dur).toFixed(1)}`); await poll(); });
+  };
+  track.addEventListener('pointermove', move); track.addEventListener('pointerup', up); track.addEventListener('pointercancel', up);
+});
+let volTimer;
+npEl.addEventListener('input', (e) => {
+  if (e.target.id !== 'volume') return;
+  const level = +e.target.value; clearTimeout(volTimer);
+  volTimer = setTimeout(() => run(() => api('POST', '/volume', { level })), 120);
+});
+
+/* ---- boot ---------------------------------------------------------------------------- */
+if (MOCK) $('#mockBadge').hidden = false;
+(async function init() {
+  setTab('search');
+  await Promise.all([poll(), run(loadFavs), run(loadPlaylists), run(loadSpeakers), run(loadSchedules)]);
+  refreshAll();
+  setInterval(poll, 2000);
+  setInterval(() => tickProgress(), 250);
+})();
