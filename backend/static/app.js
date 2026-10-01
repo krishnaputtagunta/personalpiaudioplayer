@@ -141,6 +141,8 @@ function renderMain() {
           <button class="iconbtn sm" data-a="plmenu" data-pl="${p.id}" aria-label="Playlist options">${ic('more')}</button></div>`).join('')
           : `<div class="empty">No playlists yet. Save the queue as a playlist, or paste a YouTube playlist link.</div>`);
     }
+  } else if (S.tab === 'help') {
+    m.innerHTML = renderHelp();
   } else {
     m.innerHTML = `<button class="btn primary sm" data-a="newsched" style="margin:2px 0 12px">${ic('plus', 18)}&nbsp;New schedule</button>` +
       (S.schedules.length ? S.schedules.map(schedRow).join('') : `<div class="empty">Schedules play things automatically, like the news at 7:30 on weekdays.</div>`);
@@ -252,7 +254,7 @@ let mainSig = '';
 function update(forceNP) {
   const cur = curTrack();
   const ms = [S.tab, cur && cur.id, S.np && S.np.state].join('|');
-  if (ms !== mainSig) { mainSig = ms; if (S.tab !== 'schedules') renderMain(); }
+  if (ms !== mainSig) { mainSig = ms; if (S.tab === 'search' || S.tab === 'library') renderMain(); }
   renderMini();
   if (S.npOpen) { if (forceNP) npSig = ''; renderNP(); }
   const spk = S.speakers.find((s) => S.np && s.id === S.np.speaker);
@@ -268,7 +270,8 @@ function setTab(tab) {
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   $('#searchbox').hidden = tab !== 'search';
   $('#pageTitle').hidden = tab === 'search';
-  $('#pageTitle').textContent = tab === 'library' ? 'Favorites' : 'Schedules';
+  $('#pageTitle').textContent = { library: 'Favorites', schedules: 'Schedules', help: 'Help' }[tab] || '';
+  window.scrollTo(0, 0);
   mainSig = ''; update(); renderMain();
   if (tab === 'library') run(async () => { await Promise.all([loadFavs(), loadPlaylists()]); renderMain(); });
   if (tab === 'schedules') run(async () => { await Promise.all([loadSchedules(), loadPlaylists(), loadSpeakers(), loadFavs()]); renderMain(); });
@@ -579,6 +582,11 @@ mainEl.addEventListener('click', (e) => {
   if (lpFired) { lpFired = false; return; }
   const star = e.target.closest('[data-star]'); if (star) return toggleFav(T[star.dataset.star]);
   const lib = e.target.closest('[data-lib]'); if (lib) { S.libTab = lib.dataset.lib; renderMain(); return; }
+  const jump = e.target.closest('[data-jump]');
+  if (jump) { const el = document.getElementById('h-' + jump.dataset.jump); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  if (e.target.closest('[data-demo]')) return;
+  const go = e.target.closest('[data-goto]'); if (go) return setTab(go.dataset.goto);
+  const tour = e.target.closest('[data-a=mockhelp]'); if (tour) { location.search = '?mock=1'; return; }
   const a = e.target.closest('[data-a]');
   if (a) {
     const act = a.dataset.a;
@@ -658,6 +666,7 @@ npEl.addEventListener('input', (e) => {
 if (MOCK) $('#mockBadge').hidden = false;
 (async function init() {
   setTab('search');
+  try { if (!localStorage.getItem('pp_seen')) { localStorage.setItem('pp_seen', '1'); setTimeout(() => toast('New here? Open the Help tab for a visual guide'), 1200); } } catch {}
   await Promise.all([poll(), run(loadFavs), run(loadPlaylists), run(loadSpeakers), run(loadSchedules)]);
   refreshAll();
   setInterval(poll, 2000);
