@@ -138,15 +138,14 @@ class Audio:
 
     async def restore(self) -> None:
         """On startup, re-apply the last destination's sink (does not wake the TV)."""
-        if not self.active_id:
-            return
-        try:
-            spk = self._get(self.active_id)
-            sink = self._match(spk["sink"], await self._sinks())
-            if sink:
-                await run("pactl", "set-default-sink", sink)
-        except Exception as e:
-            log.warning("could not restore speaker: %s", e)
+        if self.active_id:
+            try:
+                spk = self._get(self.active_id)
+                sink = self._match(spk["sink"], await self._sinks())
+                if sink:
+                    await run("pactl", "set-default-sink", sink)
+            except Exception as e:
+                log.warning("could not restore speaker: %s", e)
         await self.refresh_volume()
 
     # ---- volume -------------------------------------------------------------------------
