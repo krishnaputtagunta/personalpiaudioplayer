@@ -39,7 +39,7 @@ Columns:
 | Volume set | ✅ | ✅ | ✅ | `pactl` on the default sink |
 | Mute / unmute | ✅ | ✅ | ✅ | |
 | Volume stays in sync with changes made outside the app | ✅ | – | ⬜ | Backend re-reads the system volume every few seconds and on `GET /volume`; verified by changing it with `pactl` |
-| Volume button (top bar) + sheet: slider, ±5, presets, mute | – | ✅ | ⬜ | Opens without anything playing; real sheet not exercised yet |
+| Volume button (top bar) + sheet: slider, ±5, presets, mute | ✅ | ✅ | ✅ | Real: slider, −5, preset and mute while audio played; system sink level and mute confirmed with `pactl` |
 | Repeat mode switch (off / one / queue) | ✅ | ✅ | ✅ | |
 | Repeat one / queue actually repeating | ⬜ | ✅ | ⬜ | Needs a natural track end |
 | Sleep timer set / cancel | ✅ | ✅ | ✅ | |
@@ -128,3 +128,6 @@ Columns:
 ## Not built yet
 - MCP server for Claude.
 - Combined multi-speaker output, shuffle, history, offline cache, multiple profiles, queue persistence across reboot.
+
+## Known intermittent issue
+- First UI play of a track once stayed "Loading…" for ~25 s and ended idle with no sound (not reproduced in 3 later tries, 3–4 s each). Suspect: first playback after the Bluetooth sink was idle/suspended. The user service logs are not persisted (`journalctl --user` has no entries), so there is no error trail yet.
