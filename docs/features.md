@@ -1,0 +1,129 @@
+# Feature & test status
+
+Last updated: 2026-10-01. **Keep this file current:** when you test or change something, update its row in the same commit.
+
+Legend: ✅ tested and working · ⬜ not tested yet · ❌ tested, not working · – not applicable
+
+Columns:
+- **Pi API** — the backend endpoint exercised on the real Pi (curl over ssh), with real mpv/PipeWire where relevant.
+- **UI mock** — the web UI against the in-browser fake API (`?mock=1`, no sound).
+- **UI real** — the web UI against the real backend on the Pi, in the browser pane.
+
+"Real" playback was only ever tested on the Kitchen Bluetooth speaker.
+
+## Search & import
+| Feature | Pi API | UI mock | UI real | Notes |
+|---|---|---|---|---|
+| Text search (yt-dlp) | ✅ | ✅ | ✅ | Thumbnails load in result rows |
+| Paste video URL → one result | ✅ | ✅ | ⬜ | `youtu.be` form tested on API |
+| Paste playlist URL → banner | ⬜ | ✅ | ⬜ | Real `expand_playlist` untested |
+| Import playlist as new playlist | ⬜ | ✅ | ⬜ | |
+
+## Playback
+| Feature | Pi API | UI mock | UI real | Notes |
+|---|---|---|---|---|
+| Play a track | ✅ | ✅ | ✅ | |
+| Pause / resume | ✅ | ✅ | ✅ | |
+| Stop | ✅ | ✅ | ✅ | |
+| Seek (absolute) | ✅ | ✅ | ⬜ | |
+| Seek ±10 s | ✅ | ✅ | ✅ | |
+| Drag / tap the progress bar to seek | – | ⬜ | ⬜ | Only the buttons were tested, not the pointer drag |
+| Next | ✅ | ✅ | ✅ | |
+| Now-playing state (title, position, duration) | ✅ | ✅ | ✅ | |
+| Auto-advance when a track ends naturally | ⬜ | ✅ | ⬜ | Needs a short real track |
+| Play from a start offset (`start=`) | ✅ | ✅ | ✅ | Via favorite Resume |
+
+## Volume, repeat, sleep
+| Feature | Pi API | UI mock | UI real | Notes |
+|---|---|---|---|---|
+| Volume set | ✅ | ✅ | ✅ | `pactl` on the default sink |
+| Mute / unmute | ✅ | ✅ | ✅ | |
+| Volume stays in sync with changes made outside the app | ❌ | – | – | Backend only re-reads on startup and speaker switch; API reported 90% while the Pi was at 70% |
+| Repeat mode switch (off / one / queue) | ✅ | ✅ | ✅ | |
+| Repeat one / queue actually repeating | ⬜ | ✅ | ⬜ | Needs a natural track end |
+| Sleep timer set / cancel | ✅ | ✅ | ✅ | |
+| Sleep timer stops playback when it fires | ⬜ | ✅ | ⬜ | |
+
+## Queue
+| Feature | Pi API | UI mock | UI real | Notes |
+|---|---|---|---|---|
+| Add to queue / Play next | ✅ | ✅ | ✅ | Menu → Add to queue tested on real |
+| Reorder / remove / clear | ✅ | ✅ | ⬜ | |
+| Jump to a queued item | ⬜ | ✅ | ⬜ | |
+| Save queue as playlist | ⬜ | ✅ | ⬜ | |
+
+## Favorites & tags
+| Feature | Pi API | UI mock | UI real | Notes |
+|---|---|---|---|---|
+| Add / remove favorite | ✅ | ✅ | ✅ | |
+| Resume position saved while playing | ✅ | ✅ | ✅ | Backend saves every ~5 s |
+| Resume / Start over choice | – | ✅ | ✅ | |
+| Resume point cleared when a track finishes | ⬜ | – | ⬜ | |
+| Add tag (current position or typed `m:ss`) | ✅ | ✅ | ✅ | |
+| Tag past the end of the track rejected | ✅ | ✅ | ⬜ | |
+| Delete tag | ✅ | ✅ | ⬜ | |
+| Tap a tag to play from that point | ⬜ | ✅ | ⬜ | |
+| Tag a favorite without playing it | ⬜ | ✅ | ⬜ | |
+
+## Playlists
+| Feature | Pi API | UI mock | UI real | Notes |
+|---|---|---|---|---|
+| Create / list / delete | ✅ | ✅ | ⬜ | |
+| Rename | ⬜ | ✅ | ⬜ | |
+| Edit tracks (reorder / remove, replace list) | ⬜ | ✅ | ⬜ | `PUT /playlists/{id}/tracks` not hit on the Pi |
+| Add a track from the long-press menu | ⬜ | ✅ | ⬜ | |
+| Play a playlist (replaces queue, starts track 1) | ⬜ | ✅ | ⬜ | |
+
+## Outputs (speakers)
+| Feature | Pi API | UI mock | UI real | Notes |
+|---|---|---|---|---|
+| List speakers | ✅ | ✅ | ✅ | |
+| Switch to Bluetooth speaker (Kitchen) | ✅ | ✅ | ⬜ | Selected via API; UI picker not exercised on real |
+| Move a playing stream to a new output | ⬜ | – | ⬜ | |
+| Wired (3.5 mm) output | ⬜ | ✅ | ⬜ | |
+| HDMI TV audio (no wake) | ⬜ | ✅ | ⬜ | |
+| HDMI TV wake / input switch over CEC | ❌ | – | – | TV never answers on CEC; parked (see backend notes) |
+| AirPods Pro | ❌ | – | – | Connects but only the mono headset profile; no A2DP |
+| "Waking TV…" state shown | – | ✅ | ⬜ | |
+
+## Schedules
+| Feature | Pi API | UI mock | UI real | Notes |
+|---|---|---|---|---|
+| Create / list / delete | ✅ | ✅ | ⬜ | Validation errors checked on API |
+| Update (edit) a schedule | ⬜ | ✅ | ⬜ | `PUT /schedules/{id}` not hit on the Pi |
+| Enable / disable switch | ⬜ | ✅ | ⬜ | |
+| Item types: search / favorite / playlist | ⬜ | ✅ | ⬜ | |
+| Reorder / remove items | ⬜ | ✅ | ⬜ | |
+| Fires at its time on the chosen days | ⬜ | – | – | |
+| Search items resolved fresh at fire time | ⬜ | – | – | |
+| Switches to its destination before playing | ⬜ | – | – | |
+| Hard stop after the total duration | ⬜ | – | – | |
+| Busy-player policy (interrupt / skip) | ⬜ | – | – | `PI_PLAYER_SCHEDULE_CONFLICT` |
+| "Run now" | ⬜ | ✅ | ⬜ | |
+
+## Web UI
+| Feature | Pi API | UI mock | UI real | Notes |
+|---|---|---|---|---|
+| Phone-width layout, no sideways scroll | – | ✅ | ✅ | Checked at 375 px in the browser pane |
+| Search / Favorites / Schedules / Help tabs | – | ✅ | ✅ | |
+| Mini-player and Now Playing screen | – | ✅ | ✅ | |
+| Per-track accent color | – | ✅ | ✅ | |
+| Blurred artwork background in Now Playing | – | ⬜ | ⬜ | Mock tracks have no thumbnails |
+| Long-press opens menu | – | ✅ | ⬜ | Synthetic pointer events only; **not tried on a real touchscreen** |
+| Right-click opens menu | – | ✅ | ✅ | |
+| Help tab (visual guide) | – | ✅ | ⬜ | Reviewed visually in mock mode |
+| Optional `?token=` for auth | ⬜ | – | ⬜ | |
+
+## Service & deployment
+| Feature | Status | Notes |
+|---|---|---|
+| Compile / import on the Pi | ✅ | Python 3.13 venv |
+| `mpv-idle` and `pi-player` systemd user services | ✅ | Installed, enabled, running; linger on |
+| Services survive a reboot | ⬜ | |
+| `git push pi main` deploys via the post-receive hook | ✅ | |
+| Token auth (`PI_PLAYER_TOKEN`) | ⬜ | Off by default; API is open on the LAN |
+| Data persists across a service restart | ⬜ | Active speaker was restored after restart; favorites/playlists not checked |
+
+## Not built yet
+- MCP server for Claude.
+- Combined multi-speaker output, shuffle, history, offline cache, multiple profiles, queue persistence across reboot.

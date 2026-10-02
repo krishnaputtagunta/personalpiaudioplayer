@@ -30,3 +30,5 @@ server all happen on the Pi over SSH.
 - Commit messages end with the Co-Authored-By line given by the harness.
 
 Full deploy/test workflow (git hook, ssh recipes, what needs approval): `.claude/skills/pi-deploy/SKILL.md`.
+
+Feature/test status table: `docs/features.md`. Update the matching row whenever you test or change a feature.
