@@ -243,16 +243,25 @@ let miniSig = '', npSig = '';
 function renderMini() {
   const cur = curTrack(), loading = S.loading ? T[S.loading] : null;
   const t = loading || cur;
+  const qn = S.np ? S.np.queue_length : 0;
+  const idleQueue = !t && qn > 0; // tracks are queued but nothing is playing: still give the queue a home
   const mini = $('#mini');
-  mini.hidden = !t || S.npOpen;
-  if (!t) { miniSig = ''; return; }
+  mini.hidden = (!t && !idleQueue) || S.npOpen;
+  if (!t && !idleQueue) { miniSig = ''; return; }
   const playing = S.np && S.np.state === 'playing';
-  const sig = [t.id, !!loading, playing].join('|');
-  mini.style.setProperty('--h', hue(t.id));
+  const sig = [t ? t.id : 'queue', !!loading, playing, qn].join('|');
+  mini.style.setProperty('--h', t ? hue(t.id) : 265);
   if (sig === miniSig) return;
   miniSig = sig;
+  if (idleQueue) {
+    mini.innerHTML = `<div class="card" data-a="queue" style="--h:265"><div class="art qart" style="--h:265">${ic('queue', 26)}</div>
+      <div class="meta"><div class="t">Up next · ${qn} track${qn === 1 ? '' : 's'}</div><div class="s">Tap to see or edit the queue</div></div>
+      <button class="iconbtn" data-a="playqueue" aria-label="Play the queue">${ic('play', 28)}</button></div>`;
+    return;
+  }
   mini.innerHTML = `<div class="card" data-a="opennp" style="--h:${hue(t.id)}">${artHtml(t)}
     <div class="meta"><div class="t">${esc(t.title)}</div><div class="s">${loading ? 'Loading…' : esc(t.channel)}</div></div>
+    <button class="iconbtn" data-a="queue" aria-label="Queue (${qn})">${ic('queue', 24)}${qn ? `<span class="badge">${qn}</span>` : ''}</button>
     ${loading ? '<div class="iconbtn"><div class="spin"></div></div>'
       : `<button class="iconbtn" data-a="toggle" aria-label="${playing ? 'Pause' : 'Play'}">${ic(playing ? 'pause' : 'play', 28)}</button>`}
     <div class="bar" id="miniBar"></div></div>`;
@@ -861,6 +870,7 @@ document.addEventListener('click', (e) => {
   if (act === 'closenp') return closeNP();
   if (['toggle', 'stop', 'next', 'seekrel', 'repeat', 'mute'].includes(act)) return transport(act, a.dataset.d);
   if (act === 'queue') return queueSheet();
+  if (act === 'playqueue') return run(async () => { await api('POST', '/next'); await poll(); });
   if (act === 'sleep') return sleepSheet();
   if (act === 'speakers') return speakersSheet();
   if (act === 'tags') return tagsSheet(curTrack());
