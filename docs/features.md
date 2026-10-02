@@ -133,7 +133,7 @@ Columns:
 | Blurred artwork background in Now Playing | – | – | ✅ | Real thumbnail shown; YouTube's 4:3 thumbnails include black bars (cosmetic) |
 | Long-press opens menu | – | ✅ | ⬜ | Synthetic pointer events only; **not tried on a real touchscreen** |
 | Right-click opens menu | – | ✅ | ✅ | |
-| Help tab (visual guide) | – | ✅ | ⬜ | Reviewed visually in mock mode |
+| Help tab (visual guide, incl. Clips section) | – | ✅ | ⬜ | Reviewed visually in mock mode |
 | Optional `?token=` for auth | ⬜ | – | ⬜ | |
 
 ## Service & deployment
