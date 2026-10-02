@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS favorites (
 CREATE TABLE IF NOT EXISTS tags (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
-    position REAL NOT NULL, description TEXT NOT NULL DEFAULT ''
+    position REAL NOT NULL, end_position REAL, description TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS playlists (
     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
@@ -48,6 +48,10 @@ class Database:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.executescript(SCHEMA)
+        # Older databases predate clips: add the column if the tags table lacks it.
+        if "end_position" not in {r["name"] for r in self.conn.execute("PRAGMA table_info(tags)")}:
+            self.conn.execute("ALTER TABLE tags ADD COLUMN end_position REAL")
+            self.conn.commit()
         self.lock = threading.RLock()
 
     def _all(self, sql: str, args: tuple = ()) -> list[dict]:
@@ -116,10 +120,17 @@ class Database:
     def list_tags(self, track_id: str) -> list[dict]:
         return self._all("SELECT * FROM tags WHERE track_id = ? ORDER BY position", (track_id,))
 
-    def add_tag(self, track_id: str, position: float, description: str) -> dict:
-        cur = self._exec("INSERT INTO tags(track_id, position, description) VALUES(?,?,?)",
-                         (track_id, position, description))
+    def add_tag(self, track_id: str, position: float, description: str, end_position: float | None = None) -> dict:
+        cur = self._exec("INSERT INTO tags(track_id, position, end_position, description) VALUES(?,?,?,?)",
+                         (track_id, position, end_position, description))
         return self._one("SELECT * FROM tags WHERE id = ?", (cur.lastrowid,))
+
+    def list_clips(self) -> list[dict]:
+        """Tags that have an end time, with their track's metadata (the track id is `id`)."""
+        return self._all(
+            "SELECT g.id AS tag_id, g.position AS start, g.end_position AS end, g.description, t.* "
+            "FROM tags g JOIN tracks t ON t.id = g.track_id WHERE g.end_position IS NOT NULL "
+            "ORDER BY t.title, g.position")
 
     def delete_tag(self, tag_id: int) -> bool:
         return self._exec("DELETE FROM tags WHERE id = ?", (tag_id,)).rowcount > 0

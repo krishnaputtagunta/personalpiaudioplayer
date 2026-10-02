@@ -11,6 +11,9 @@ class Track(BaseModel):
     channel: str = ""
     duration: float | None = None
     thumbnail: str | None = None
+    # Optional clip range: when set, only this portion is played (queue items and playlist entries).
+    start: float | None = Field(default=None, ge=0)
+    end: float | None = Field(default=None, ge=0)
 
 
 class QueueAdd(BaseModel):
@@ -50,7 +53,14 @@ class PositionIn(BaseModel):
 
 class TagIn(BaseModel):
     position: float = Field(ge=0)
+    end_position: float | None = Field(default=None, ge=0)  # set => the tag is a clip (a portion)
     description: str = Field(default="", max_length=300)
+
+    @model_validator(mode="after")
+    def _range(self):
+        if self.end_position is not None and self.end_position <= self.position:
+            raise ValueError("end must be after start")
+        return self
 
 
 class NameIn(BaseModel):

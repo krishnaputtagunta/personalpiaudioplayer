@@ -59,8 +59,9 @@ async def import_playlist(body: PlaylistImportIn):
 
 # ---- transport ---------------------------------------------------------------------------
 @router.post("/play/{track_id}")
-async def play(track_id: str, start: float = Query(0, ge=0)):
-    return await player.play(track_id, start)
+async def play(track_id: str, start: float = Query(0, ge=0), end: float | None = Query(None, ge=0)):
+    """`end` makes it a clip: playback stops (or moves to the next queued item) at that time."""
+    return await player.play(track_id, start, end)
 
 
 @router.post("/pause")
@@ -240,9 +241,15 @@ async def add_tag(track_id: str, body: TagIn):
     track = db.get_track(track_id)
     if not track:
         raise NotFound("unknown track; search for it or favorite it first")
-    if track["duration"] and body.position > track["duration"]:
-        raise BadRequest(f"position is past the end of the track ({track['duration']:.0f}s)")
-    return db.add_tag(track_id, body.position, body.description.strip())
+    if track["duration"] and (body.position > track["duration"] or (body.end_position or 0) > track["duration"]):
+        raise BadRequest(f"time is past the end of the track ({track['duration']:.0f}s)")
+    return db.add_tag(track_id, body.position, body.description.strip(), body.end_position)
+
+
+@router.get("/clips")
+async def list_clips():
+    """All clips (tags with an end time) across tracks, each with its track metadata."""
+    return {"clips": db.list_clips()}
 
 
 @router.delete("/tags/{tag_id}")
