@@ -80,6 +80,16 @@ Tags are bookmarks inside a track: a time plus a short note, like "2:05 – the 
   the title and as small ticks on the progress bar.
 - Tags belong to the track, so they appear wherever you meet that track.
 
+### Clips (portions of a track)
+Give a tag an **End** time and it becomes a clip: tapping it plays only from its start to its end, then stops
+or moves to the next queued item. Add one in the Tags sheet: type the start and end (or use **Now** while the
+track plays, or a quick length like **+30 s**). Clips are listed in **Favorites → Clips**, where you can play
+them, queue them or delete them. Now Playing shows "Clip m:ss–m:ss" with a **Play full track** button and a
+band on the progress bar. A clip always starts from its start; resume positions apply to full tracks only.
+Using clips in playlists and schedules comes later.
+
+
+
 ---
 
 ## 5. Playlists

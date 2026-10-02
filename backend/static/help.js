@@ -77,7 +77,7 @@ function renderHelp() {
     <div class="demo" data-demo>${sampleRow('Jazz for Sunday Mornings', 'Blue Note Cafe · 55:00 · resume at 12:34', 40, true)}
       <div class="choice" style="padding-left:72px"><span class="btn primary sm">Resume at 12:34</span><span class="btn sm">Start over</span></div></div>
     <p class="lead" style="margin-top:14px"><b>Tags</b> are bookmarks inside a track, such as “the guitar solo”. Add one from Now Playing (tag icon) or by holding a favorite and choosing <i>Tags…</i>.
-      You can type the time yourself (like <code>1:23</code>), so the track doesn’t need to be playing.</p>
+      You can type the time yourself (like <code>1:23</code>), so the track doesn’t need to be playing. Add an <b>End</b> time and the tag becomes a <b>clip</b>: it plays only that portion, then stops or moves on. Clips are listed under <i>Favorites → Clips</i>.</p>
     <div class="tagrow" data-demo><span class="tagchip"><b>2:05</b>The sax solo</span><span class="tagchip"><b>12:34</b>Skip to here</span><span class="tagchip"><b>41:10</b>Best part</span></div>
     <p class="lead" style="margin-top:14px"><b>Playlists</b> are named, ordered lists. Create one from the queue (<i>Save as playlist</i>), from a track’s menu (<i>Add to playlist…</i>),
       or by pasting a YouTube playlist link in Search. Tap a playlist to play it from the start. Use <span class="iconbtn sm" style="display:inline-grid;vertical-align:middle">${ic('more', 20)}</span> to edit, rename or delete.</p>`);

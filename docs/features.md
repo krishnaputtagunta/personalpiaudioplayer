@@ -30,7 +30,7 @@ Columns:
 | Drag / tap the progress bar to seek | – | ⬜ | ⬜ | Only the buttons were tested, not the pointer drag |
 | Next | ✅ | ✅ | ✅ | |
 | Now-playing state (title, position, duration) | ✅ | ✅ | ✅ | |
-| Auto-advance when a track ends naturally | ⬜ | ✅ | ⬜ | Needs a short real track |
+| Auto-advance when a track ends naturally | ✅ | ✅ | ⬜ | Verified on the Pi through clip ends (mpv `eof`): the queued item started by itself. A full-length track end is still untested |
 | Play from a start offset (`start=`) | ✅ | ✅ | ✅ | Via favorite Resume |
 
 ## Volume, repeat, sleep
@@ -65,6 +65,22 @@ Columns:
 | Delete tag | ✅ | ✅ | ⬜ | |
 | Tap a tag to play from that point | ⬜ | ✅ | ⬜ | |
 | Tag a favorite without playing it | ⬜ | ✅ | ⬜ | |
+
+## Clips (portions of a track) — phase 1
+| Feature | Pi API | UI mock | UI real | Notes |
+|---|---|---|---|---|
+| Add a tag with an end time (clip) | ✅ | ✅ | ✅ | Rejected when end ≤ start or past the track length |
+| Quick lengths (+15 s / +30 s / +1 min / +5 min) and "Now" buttons | – | ✅ | ✅ | "Now" only appears for the playing track (mock-tested) |
+| List all clips (`GET /clips`, Favorites → Clips) | ✅ | ✅ | ✅ | |
+| Play a clip (stops at its end) | ✅ | ✅ | ✅ | mpv `end`; ends like a short track |
+| Clip end moves on to the next queued item | ✅ | ✅ | ⬜ | |
+| Normal play after a clip has no leftover end | ✅ | – | – | |
+| Now Playing: clip note, "Play full track", range chips, scrub bands | – | ✅ | ⬜ | |
+| Resume position not saved/cleared for clips | ⬜ | – | ⬜ | By design; not specifically tested |
+| Clip in the queue (shows range, plays as a clip) | ✅ | ✅ | ⬜ | Queue accepts `start`/`end` |
+| Repeat one / queue replays a clip as a clip | ⬜ | ✅ | ⬜ | |
+| Clips in playlists | ⬜ | – | – | Phase 2 (not built) |
+| Clips / start offsets in schedules | ⬜ | – | – | Phase 3 (not built) |
 
 ## Playlists
 | Feature | Pi API | UI mock | UI real | Notes |

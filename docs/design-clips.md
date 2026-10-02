@@ -1,6 +1,6 @@
 # Design: clips (portions of a track)
 
-Status: **agreed in brainstorm, not built.** Decisions from the user are marked ✔.
+Status: **phase 1 built and tested** (range tags, play a clip, Clips list, clips in the queue). Phases 2 (playlists) and 3 (schedules) not built. Decisions from the user are marked ✔.
 
 ## Decisions
 - ✔ **Model:** a tag gets an optional end time. No end = a point bookmark (today); with an end = a **clip**.
