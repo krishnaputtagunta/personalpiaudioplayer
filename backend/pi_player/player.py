@@ -76,6 +76,10 @@ class Player:
         self.clip = {"start": start, "end": end} if end is not None else None
         return meta
 
+    def current_item(self) -> dict | None:
+        """The playing track as a queue/playlist item, keeping its clip range."""
+        return self._item() if self.current else None
+
     def _item(self) -> dict:
         """The current track as a queue item (keeps its clip range, if any)."""
         item = dict(self.current)

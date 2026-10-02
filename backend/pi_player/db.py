@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS playlist_items (
     playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
     pos INTEGER NOT NULL,
     track_id TEXT NOT NULL REFERENCES tracks(id),
+    start_position REAL, end_position REAL,
     PRIMARY KEY (playlist_id, pos)
 );
 CREATE TABLE IF NOT EXISTS schedules (
@@ -52,6 +53,12 @@ class Database:
         if "end_position" not in {r["name"] for r in self.conn.execute("PRAGMA table_info(tags)")}:
             self.conn.execute("ALTER TABLE tags ADD COLUMN end_position REAL")
             self.conn.commit()
+        # ...and playlist entries can carry a clip range too.
+        item_cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(playlist_items)")}
+        for col in ("start_position", "end_position"):
+            if col not in item_cols:
+                self.conn.execute(f"ALTER TABLE playlist_items ADD COLUMN {col} REAL")
+        self.conn.commit()
         self.lock = threading.RLock()
 
     def _all(self, sql: str, args: tuple = ()) -> list[dict]:
@@ -147,7 +154,7 @@ class Database:
         if not p:
             return None
         p["tracks"] = self._all(
-            "SELECT t.* FROM playlist_items i JOIN tracks t ON t.id = i.track_id "
+            "SELECT t.*, i.start_position AS \"start\", i.end_position AS \"end\" FROM playlist_items i JOIN tracks t ON t.id = i.track_id "
             "WHERE i.playlist_id = ? ORDER BY i.pos", (playlist_id,))
         return p
 
@@ -169,17 +176,17 @@ class Database:
         with self.lock:
             self.conn.execute("DELETE FROM playlist_items WHERE playlist_id = ?", (playlist_id,))
             self.conn.executemany(
-                "INSERT INTO playlist_items(playlist_id, pos, track_id) VALUES(?,?,?)",
-                [(playlist_id, i, t["id"]) for i, t in enumerate(tracks)],
+                "INSERT INTO playlist_items(playlist_id, pos, track_id, start_position, end_position) VALUES(?,?,?,?,?)",
+                [(playlist_id, i, t["id"], t.get("start"), t.get("end")) for i, t in enumerate(tracks)],
             )
             self.conn.commit()
 
     def append_to_playlist(self, playlist_id: int, track: dict) -> None:
         self.upsert_track(track)
         self._exec(
-            "INSERT INTO playlist_items(playlist_id, pos, track_id) VALUES(?, "
-            "(SELECT COALESCE(MAX(pos) + 1, 0) FROM playlist_items WHERE playlist_id = ?), ?)",
-            (playlist_id, playlist_id, track["id"]),
+            "INSERT INTO playlist_items(playlist_id, pos, track_id, start_position, end_position) VALUES(?, "
+            "(SELECT COALESCE(MAX(pos) + 1, 0) FROM playlist_items WHERE playlist_id = ?), ?, ?, ?)",
+            (playlist_id, playlist_id, track["id"], track.get("start"), track.get("end")),
         )
 
     # ---- schedules ----------------------------------------------------------------------

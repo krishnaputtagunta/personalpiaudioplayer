@@ -101,7 +101,7 @@
   R('POST', '/queue/play/(\\d+)', async (m) => { const i = +m[1]; const t = st.queue[i]; if (!t) fail(404, 'no such item'); st.queue.splice(0, i + 1); startTrack(t, ...itemRange(t)); return nowPlaying(); });
   R('DELETE', '/queue/(\\d+)', (m) => { st.queue.splice(+m[1], 1); return { queue: st.queue }; });
   R('POST', '/queue/save-as-playlist', (m, b) => {
-    const tracks = [...(b.include_current && st.current ? [st.current] : []), ...st.queue];
+    const tracks = [...(b.include_current && st.current ? [asItem()] : []), ...st.queue];
     if (!tracks.length) fail(400, 'the queue is empty');
     const p = { id: st.seq.pl++, name: b.name, tracks }; st.playlists.push(p); return p;
   });

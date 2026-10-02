@@ -145,7 +145,7 @@ async def queue_remove(index: int):
 async def queue_save(body: SaveQueueIn):
     tracks = list(player.queue)
     if body.include_current and player.current:
-        tracks.insert(0, player.current)
+        tracks.insert(0, player.current_item())  # keeps the clip range if a clip is playing
     if not tracks:
         raise BadRequest("the queue is empty")
     return db.create_playlist(body.name, tracks)

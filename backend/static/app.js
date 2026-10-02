@@ -168,6 +168,7 @@ function clipMenu(c) {
     { icon: 'play', label: 'Play clip', fn: playing },
     { icon: 'next', label: 'Play next', fn: () => queueAdd(clipTrack(c), true) },
     { icon: 'queue', label: 'Add to queue', fn: () => queueAdd(clipTrack(c), false) },
+    { icon: 'list', label: 'Add to playlist…', fn: () => addToPlaylistSheet(clipTrack(c)) },
     { icon: 'tag', label: 'Edit tags for this track…', fn: () => tagsSheet(c) },
     { icon: 'x', label: 'Delete clip', danger: true, fn: async () => {
       if (await confirmSheet('Delete this clip?')) run(async () => { await api('DELETE', `/tags/${c.tag_id}`); await loadClips(); renderMain(); }); } },

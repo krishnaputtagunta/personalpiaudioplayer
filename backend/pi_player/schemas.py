@@ -15,6 +15,12 @@ class Track(BaseModel):
     start: float | None = Field(default=None, ge=0)
     end: float | None = Field(default=None, ge=0)
 
+    @model_validator(mode="after")
+    def _clip_range(self):
+        if self.end is not None and (self.start or 0) >= self.end:
+            raise ValueError("clip end must be after its start")
+        return self
+
 
 class QueueAdd(BaseModel):
     track: Track
