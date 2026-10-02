@@ -16,15 +16,15 @@
   const byId = (id) => CATALOG.find((t) => t.id === id) || { id, title: 'Track ' + id, channel: '', duration: 200, thumbnail: null };
 
   const st = {
-    current: null, offset: 0, startedAt: 0, paused: false,
+    current: null, clip: null, offset: 0, startedAt: 0, paused: false,
     queue: [], repeat: 'off', volume: 60, muted: false, sleepAt: null, speaker: 'bt1',
     favs: [{ ...CATALOG[5], saved_position: 754 }, { ...CATALOG[7], saved_position: null }],
-    tags: [{ id: 1, track_id: 'mk000000006', position: 125, description: 'The sax solo' }],
+    tags: [{ id: 1, track_id: 'mk000000006', position: 125, end_position: 190, description: 'The sax solo' }, { id: 2, track_id: 'mk000000006', position: 600, end_position: null, description: 'Skip to here' }],
     playlists: [{ id: 1, name: 'Sunday Mornings', tracks: [CATALOG[5], CATALOG[6], CATALOG[7]] }],
     schedules: [{ id: 1, name: 'Morning news', enabled: true, time: '07:30', days: [0, 1, 2, 3, 4], duration_min: 20,
       destination_id: 'bt1', items: [{ type: 'search', targetId: null, searchQuery: 'morning news briefing' },
         { type: 'search', targetId: null, searchQuery: 'AAPL stock today' }, { type: 'playlist', targetId: '1', searchQuery: null }] }],
-    seq: { tag: 2, pl: 2, sch: 2 },
+    seq: { tag: 3, pl: 2, sch: 2 },
   };
   const SPEAKERS = [
     { id: 'bt1', name: 'Kitchen', type: 'bluetooth', available: true },
@@ -38,17 +38,23 @@
   const fail = (status, error) => { const e = new Error(error); e.status = status; throw e; };
   const pos = () => (st.current ? (st.paused ? st.offset : st.offset + (Date.now() - st.startedAt) / 1000) : null);
 
-  function startTrack(t, start = 0) { st.current = t; st.offset = start; st.startedAt = Date.now(); st.paused = false; }
+  function startTrack(t, start = 0, end = null) {
+    const { start: _s, end: _e, ...meta } = t;
+    st.current = meta; st.clip = end != null ? { start, end } : null;
+    st.offset = start; st.startedAt = Date.now(); st.paused = false;
+  }
+  const itemRange = (t) => [t.start || 0, t.end ?? null];
+  const asItem = () => (st.clip ? { ...st.current, start: st.clip.start, end: st.clip.end } : st.current);
   function advance(skipped) {
     const cur = st.current;
-    if (!skipped && st.repeat === 'one' && cur) return startTrack(cur);
-    if (st.repeat === 'queue' && cur && !skipped) st.queue.push(cur);
+    if (!skipped && st.repeat === 'one' && cur) return startTrack(cur, ...itemRange(asItem()));
+    if (st.repeat === 'queue' && cur && !skipped) st.queue.push(asItem());
     const nxt = st.queue.shift();
-    if (nxt) startTrack(nxt); else st.current = null;
+    if (nxt) startTrack(nxt, ...itemRange(nxt)); else { st.current = null; st.clip = null; }
   }
   function tick() {
     if (st.sleepAt && Date.now() >= st.sleepAt) { st.sleepAt = null; st.queue = []; st.current = null; }
-    if (st.current && !st.paused && pos() >= st.current.duration) advance(false);
+    if (st.current && !st.paused && pos() >= (st.clip ? st.clip.end : st.current.duration)) advance(false);
   }
   function nowPlaying() {
     tick();
@@ -56,7 +62,7 @@
     return {
       state: !cur ? 'idle' : st.paused ? 'paused' : 'playing',
       track: cur ? { ...cur, favorite: st.favs.some((f) => f.id === cur.id) } : null,
-      position: cur ? pos() : null, duration: cur ? cur.duration : null,
+      position: cur ? pos() : null, duration: cur ? cur.duration : null, clip: st.clip,
       volume: st.volume, muted: st.muted, repeat: st.repeat, queue_length: st.queue.length,
       sleep_remaining: st.sleepAt ? Math.max(0, Math.round((st.sleepAt - Date.now()) / 1000)) : null,
       speaker: st.speaker, mpv_connected: true,
@@ -79,10 +85,10 @@
     if (!res.length) res = CATALOG.slice(0, 6);
     return { kind: 'search', results: res };
   });
-  R('POST', '/play/([\\w-]+)', async (m, b, q) => { await sleep(700); startTrack(byId(m[1]), parseFloat(q.get('start') || 0)); return st.current; });
+  R('POST', '/play/([\\w-]+)', async (m, b, q) => { await sleep(700); startTrack(byId(m[1]), parseFloat(q.get('start') || 0), q.get('end') != null ? parseFloat(q.get('end')) : null); return st.current; });
   R('POST', '/pause', () => { if (st.current && !st.paused) { st.offset = pos(); st.paused = true; } return nowPlaying(); });
   R('POST', '/resume', () => { if (!st.current) fail(409, 'nothing is loaded'); if (st.paused) { st.startedAt = Date.now(); st.paused = false; } return nowPlaying(); });
-  R('POST', '/stop', () => { st.current = null; return nowPlaying(); });
+  R('POST', '/stop', () => { st.current = null; st.clip = null; return nowPlaying(); });
   R('POST', '/next', () => { if (st.queue.length || st.repeat === 'queue') advance(true); else st.current = null; return nowPlaying(); });
   R('POST', '/seek/(-?[\\d.]+)', (m) => { if (!st.current) fail(409, 'nothing is playing'); st.offset = Math.max(0, +m[1]); st.startedAt = Date.now(); return nowPlaying(); });
   R('POST', '/seek-relative/(-?[\\d.]+)', (m) => { if (!st.current) fail(409, 'nothing is playing'); st.offset = Math.max(0, pos() + +m[1]); st.startedAt = Date.now(); return nowPlaying(); });
@@ -92,7 +98,7 @@
   R('POST', '/queue', (m, b) => { b.next ? st.queue.unshift(b.track) : st.queue.push(b.track); return { queue: st.queue }; });
   R('POST', '/queue/move', (m, b) => { st.queue.splice(b.to_index, 0, st.queue.splice(b.from_index, 1)[0]); return { queue: st.queue }; });
   R('POST', '/queue/clear', () => { st.queue = []; return { queue: [] }; });
-  R('POST', '/queue/play/(\\d+)', async (m) => { const i = +m[1]; const t = st.queue[i]; if (!t) fail(404, 'no such item'); st.queue.splice(0, i + 1); startTrack(t); return nowPlaying(); });
+  R('POST', '/queue/play/(\\d+)', async (m) => { const i = +m[1]; const t = st.queue[i]; if (!t) fail(404, 'no such item'); st.queue.splice(0, i + 1); startTrack(t, ...itemRange(t)); return nowPlaying(); });
   R('DELETE', '/queue/(\\d+)', (m) => { st.queue.splice(+m[1], 1); return { queue: st.queue }; });
   R('POST', '/queue/save-as-playlist', (m, b) => {
     const tracks = [...(b.include_current && st.current ? [st.current] : []), ...st.queue];
@@ -122,9 +128,12 @@
   R('POST', '/favorites/([\\w-]+)/position', (m, b) => { const f = st.favs.find((x) => x.id === m[1]); if (f) f.saved_position = b.position; return { ok: true }; });
   R('GET', '/tracks/([\\w-]+)/tags', (m) => ({ tags: st.tags.filter((t) => t.track_id === m[1]).sort((a, b) => a.position - b.position) }));
   R('POST', '/tracks/([\\w-]+)/tags', (m, b) => {
-    const t = byId(m[1]); if (b.position > t.duration) fail(400, `position is past the end of the track (${Math.round(t.duration)}s)`);
-    const tag = { id: st.seq.tag++, track_id: m[1], position: b.position, description: b.description || '' }; st.tags.push(tag); return tag;
+    const t = byId(m[1]); const end = b.end_position ?? null;
+    if (end !== null && end <= b.position) fail(422, 'end must be after start');
+    if (b.position > t.duration || (end || 0) > t.duration) fail(400, `time is past the end of the track (${Math.round(t.duration)}s)`);
+    const tag = { id: st.seq.tag++, track_id: m[1], position: b.position, end_position: end, description: b.description || '' }; st.tags.push(tag); return tag;
   });
+  R('GET', '/clips', () => ({ clips: st.tags.filter((g) => g.end_position != null).map((g) => ({ tag_id: g.id, start: g.position, end: g.end_position, description: g.description, ...byId(g.track_id) })) }));
   R('DELETE', '/tags/(\\d+)', (m) => { st.tags = st.tags.filter((t) => t.id !== +m[1]); return { ok: true }; });
 
   R('GET', '/playlists', () => ({ playlists: st.playlists.map(plSummary) }));
@@ -138,7 +147,7 @@
   R('POST', '/playlists/(\\d+)/play', async (m) => {
     const p = st.playlists.find((x) => x.id === +m[1]) || fail(404, 'no such playlist');
     if (!p.tracks.length) fail(400, 'nothing to play');
-    await sleep(700); st.queue = p.tracks.slice(1); startTrack(p.tracks[0]); return nowPlaying();
+    await sleep(700); st.queue = p.tracks.slice(1); startTrack(p.tracks[0], ...itemRange(p.tracks[0])); return nowPlaying();
   });
 
   R('GET', '/schedules', () => ({ schedules: st.schedules }));

@@ -77,7 +77,7 @@ async function run(fn) { try { return await fn(); } catch (e) { toast(e.message 
 const T = {}; // track metadata by id, filled as tracks are rendered
 const S = {
   tab: 'search', libTab: 'tracks', np: null, npAt: 0, loading: null, tags: {},
-  results: null, favs: [], favMap: new Map(), playlists: [], schedules: [], speakers: [],
+  results: null, clips: [], clipsStale: true, favs: [], favMap: new Map(), playlists: [], schedules: [], speakers: [],
   choiceId: null, drag: null, npOpen: false, speakerPending: null,
 };
 const curTrack = () => (S.np && S.np.state !== 'idle' ? S.np.track : null);
@@ -98,6 +98,7 @@ async function poll() {
 }
 async function loadFavs() { const d = await api('GET', '/favorites'); S.favs = d.favorites; S.favMap = new Map(S.favs.map((f) => [f.id, f])); S.favs.forEach((f) => (T[f.id] = { ...T[f.id], ...f })); }
 async function loadPlaylists() { S.playlists = (await api('GET', '/playlists')).playlists; }
+async function loadClips() { S.clips = (await api('GET', '/clips')).clips; S.clipsStale = false; }
 async function loadSchedules() { S.schedules = (await api('GET', '/schedules')).schedules; }
 async function loadSpeakers() { S.speakers = (await api('GET', '/speakers')).speakers; }
 async function loadTags(id) { try { S.tags[id] = (await api('GET', `/tracks/${encodeURIComponent(id)}/tags`)).tags; update(true); } catch {} }
@@ -132,9 +133,12 @@ function renderMain() {
       ? `<div class="banner"><div><b>${esc(r.title)}</b><small>Playlist · ${r.results.length} tracks</small></div>
          <button class="btn primary sm" data-a="import">Import</button></div>` : '') + r.results.map((t) => trackRow(t, 'search')).join('');
   } else if (S.tab === 'library') {
-    const seg = `<div class="seg"><button data-lib="tracks" class="${S.libTab === 'tracks' ? 'on' : ''}">Tracks</button><button data-lib="playlists" class="${S.libTab === 'playlists' ? 'on' : ''}">Playlists</button></div>`;
+    const seg = `<div class="seg"><button data-lib="tracks" class="${S.libTab === 'tracks' ? 'on' : ''}">Tracks</button><button data-lib="clips" class="${S.libTab === 'clips' ? 'on' : ''}">Clips</button><button data-lib="playlists" class="${S.libTab === 'playlists' ? 'on' : ''}">Playlists</button></div>`;
     if (S.libTab === 'tracks') {
       m.innerHTML = seg + (S.favs.length ? S.favs.map((t) => trackRow(t, 'fav')).join('') : `<div class="empty">Star a track to keep it here.<br>Long-press any track for more options.</div>`);
+    } else if (S.libTab === 'clips') {
+      m.innerHTML = seg + (S.clips.length ? S.clips.map(clipRow).join('')
+        : `<div class="empty">Clips are portions of a track.<br>Add a tag with an end time (Tags → End) to make one.</div>`);
     } else {
       m.innerHTML = seg + `<button class="btn sm" data-a="newplaylist" style="margin:2px 0 10px">${ic('plus', 18)}&nbsp;New playlist</button>` +
         (S.playlists.length ? S.playlists.map((p) => `<div class="row" data-pl="${p.id}"><div class="art" style="--h:${hue('pl' + p.id)}"></div>
@@ -148,6 +152,26 @@ function renderMain() {
     m.innerHTML = `<button class="btn primary sm" data-a="newsched" style="margin:2px 0 12px">${ic('plus', 18)}&nbsp;New schedule</button>` +
       (S.schedules.length ? S.schedules.map(schedRow).join('') : `<div class="empty">Schedules play things automatically, like the news at 7:30 on weekdays.</div>`);
   }
+}
+
+// A clip is a tag with an end time, plus its track's metadata (`id` is the track id, `tag_id` the tag).
+const clipTrack = (c) => ({ id: c.id, title: c.title, channel: c.channel, duration: c.duration, thumbnail: c.thumbnail, start: c.start, end: c.end });
+function clipRow(c) {
+  return `<div class="row" data-clip="${c.tag_id}" style="--h:${hue(c.id)}">${artHtml(c)}
+    <div class="meta"><div class="t">${esc(c.description || c.title)}</div>
+    <div class="s">${c.description ? esc(c.title) + ' · ' : ''}${rangeLabel(c.start, c.end)} · ${fmt(c.end - c.start)}</div></div>
+    <button class="iconbtn sm" data-a="clipmenu" data-clip="${c.tag_id}" aria-label="Clip options">${ic('more')}</button></div>`;
+}
+function clipMenu(c) {
+  const playing = () => playFrom(clipTrack(c), c.start, c.end);
+  menuSheet(`${artHtml(c)}<div class="meta"><div class="t">${esc(c.description || c.title)}</div><div class="s">${esc(c.title)} · ${rangeLabel(c.start, c.end)}</div></div>`, [
+    { icon: 'play', label: 'Play clip', fn: playing },
+    { icon: 'next', label: 'Play next', fn: () => queueAdd(clipTrack(c), true) },
+    { icon: 'queue', label: 'Add to queue', fn: () => queueAdd(clipTrack(c), false) },
+    { icon: 'tag', label: 'Edit tags for this track…', fn: () => tagsSheet(c) },
+    { icon: 'x', label: 'Delete clip', danger: true, fn: async () => {
+      if (await confirmSheet('Delete this clip?')) run(async () => { await api('DELETE', `/tags/${c.tag_id}`); await loadClips(); renderMain(); }); } },
+  ]);
 }
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -201,7 +225,7 @@ function renderNP() {
   const tags = S.tags[t.id] || [];
   const fav = S.favMap.has(t.id);
   const spk = S.speakers.find((s) => s.id === n.speaker);
-  const sig = [t.id, n.state, n.repeat, n.queue_length, n.muted, n.speaker, fav, tags.map((x) => x.id).join(), !!n.sleep_remaining, spk && spk.name].join('|');
+  const sig = [t.id, n.state, n.repeat, n.queue_length, n.muted, n.speaker, fav, tags.map((x) => x.id).join(), !!n.sleep_remaining, spk && spk.name, n.clip && n.clip.start + '-' + n.clip.end].join('|');
   if (sig === npSig) return;
   npSig = sig;
   const bgimg = t.thumbnail ? `style="background-image:url('${esc(t.thumbnail)}')"` : 'hidden';
@@ -213,9 +237,11 @@ function renderNP() {
     <div class="bigart">${t.thumbnail ? `<img src="${esc(t.thumbnail)}" alt="" onerror="this.remove()">` : ''}</div>
     <div class="titlerow"><div class="tt"><div class="title">${esc(t.title)}</div><div class="chan">${esc(t.channel)}</div></div>
       <button class="iconbtn ${fav ? 'on' : ''}" data-star="${esc(t.id)}" aria-label="Favorite">${ic(fav ? 'starf' : 'star', 26)}</button></div>
-    ${tags.length ? `<div class="tagrow">${tags.map((g) => `<button class="tagchip" data-a="gotag" data-pos="${g.position}"><b>${fmt(g.position)}</b>${esc(g.description)}</button>`).join('')}</div>` : ''}
+    ${n.clip ? `<div class="clipnote"><span>Clip <b>${fmt(n.clip.start)}–${fmt(n.clip.end)}</b></span><button class="btn sm" data-a="fulltrack">Play full track</button></div>` : ''}
+    ${tags.length ? `<div class="tagrow">${tags.map((g) => `<button class="tagchip" data-a="gotag" data-pos="${g.position}"${g.end_position != null ? ` data-end="${g.end_position}"` : ''}><b>${rangeLabel(g.position, g.end_position)}</b>${esc(g.description)}</button>`).join('')}</div>` : ''}
     <div class="scrub"><div class="track" id="scrub"><div class="fill" id="fill"></div>
-      ${tags.map((g) => `<div class="tick" style="left:${Math.min(100, (g.position / (n.duration || t.duration || 1)) * 100)}%"></div>`).join('')}
+      ${tags.map((g) => scrubMark(g.position, g.end_position, n.duration || t.duration || 1, false)).join('')}
+      ${n.clip ? scrubMark(n.clip.start, n.clip.end, n.duration || t.duration || 1, true) : ''}
       <div class="knob" id="knob"></div></div>
       <div class="times"><span id="tcur">0:00</span><span id="tdur">${fmt(n.duration || t.duration)}</span></div></div>
     <div class="transport">
@@ -233,6 +259,15 @@ function renderNP() {
     <div class="vol"><button class="iconbtn sm" data-a="mute" aria-label="Mute">${ic(n.muted ? 'muted' : 'vol', 22)}</button>
       <input type="range" id="volume" min="0" max="100" value="${n.volume}" aria-label="Volume"></div>`;
   tickProgress(true);
+}
+
+const clipSuffix = (t) => (t.end != null ? ` · clip ${rangeLabel(t.start || 0, t.end)}` : '');
+const rangeLabel = (a, b) => (b != null ? `${fmt(a)}–${fmt(b)}` : fmt(a));
+// A point tag is a thin tick on the progress bar; a range tag or the playing clip is a wider band.
+function scrubMark(a, b, dur, isClip) {
+  const pct = (x) => Math.min(100, Math.max(0, (x / dur) * 100));
+  if (b == null) return `<div class="tick" style="left:${pct(a)}%"></div>`;
+  return `<div class="band${isClip ? ' clip' : ''}" style="left:${pct(a)}%;width:${Math.max(0.8, pct(b) - pct(a))}%"></div>`;
 }
 
 function tickProgress(force) {
@@ -275,7 +310,7 @@ function setTab(tab) {
   $('#pageTitle').textContent = { library: 'Favorites', schedules: 'Schedules', help: 'Help' }[tab] || '';
   window.scrollTo(0, 0);
   mainSig = ''; update(); renderMain();
-  if (tab === 'library') run(async () => { await Promise.all([loadFavs(), loadPlaylists()]); renderMain(); });
+  if (tab === 'library') run(async () => { await Promise.all([loadFavs(), loadPlaylists(), loadClips()]); renderMain(); });
   if (tab === 'schedules') run(async () => { await Promise.all([loadSchedules(), loadPlaylists(), loadSpeakers(), loadFavs()]); renderMain(); });
 }
 function openNP() { if (!curTrack()) return; S.npOpen = true; $('#np').classList.add('open'); $('#mini').hidden = true; npSig = ''; renderNP(); tickProgress(); }
@@ -283,10 +318,11 @@ function closeNP() { S.npOpen = false; $('#np').classList.remove('open'); miniSi
 
 /* ---- actions ------------------------------------------------------------------------- */
 const enc = encodeURIComponent;
-async function playTrack(t, start = 0) {
-  T[t.id] = { ...T[t.id], ...t };
+async function playTrack(t, start = 0, end = null) {
+  const { start: _s, end: _e, ...meta } = t; // a clip's range must not leak into the shared track record
+  T[t.id] = { ...T[t.id], ...meta };
   S.loading = t.id; update();
-  try { await api('POST', `/play/${enc(t.id)}?start=${Math.floor(start)}`); await poll(); }
+  try { await api('POST', `/play/${enc(t.id)}?start=${Math.floor(start)}${end != null ? `&end=${Math.ceil(end)}` : ''}`); await poll(); }
   catch (e) { toast(e.message, true); }
   finally { S.loading = null; refreshAll(); }
 }
@@ -299,7 +335,7 @@ async function toggleFav(t) {
     if (S.tab === 'library') renderMain();
   });
 }
-const slim = (t) => ({ id: t.id, title: t.title || '', channel: t.channel || '', duration: t.duration ?? null, thumbnail: t.thumbnail ?? null });
+const slim = (t) => ({ id: t.id, title: t.title || '', channel: t.channel || '', duration: t.duration ?? null, thumbnail: t.thumbnail ?? null, start: t.start ?? null, end: t.end ?? null });
 
 async function transport(a, d) {
   await run(async () => {
@@ -362,7 +398,7 @@ function menuSheet(headerHtml, items) {
     `<button class="menuitem${it.danger ? ' danger' : ''}${it.on ? ' on' : ''}" data-i="${i}">${it.icon ? ic(it.icon, 22) : ''}<span class="grow">${esc(it.label)}</span>${it.note ? `<small>${esc(it.note)}</small>` : ''}</button>`).join('')}`,
   (sh) => delegate(sh, '.menuitem', (b) => { const it = items[+b.dataset.i]; closeSheet(); it.fn && it.fn(); }));
 }
-const trackHeader = (t) => `${artHtml(t)}<div class="meta"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.channel)}</div></div>`;
+const trackHeader = (t) => `${artHtml(t)}<div class="meta"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.channel)}${clipSuffix(t)}</div></div>`;
 
 function trackMenu(t, ctx) {
   const fav = S.favMap.has(t.id);
@@ -385,32 +421,48 @@ async function addToPlaylistSheet(t) {
   ]);
 }
 
-/* tags --------------------------------------------------------------------------------- */
+/* tags and clips ----------------------------------------------------------------------- */
+// A tag is a bookmark (start only) or, with an end time, a clip: a portion that plays start→end.
 async function tagsSheet(t) {
   await run(async () => { S.tags[t.id] = (await api('GET', `/tracks/${enc(t.id)}/tags`)).tags; });
-  const isCur = curTrack() && curTrack().id === t.id;
-  const draw = () => {
+  const isCur = () => curTrack() && curTrack().id === t.id;
+  const draw = (keep = {}) => {
     const tags = S.tags[t.id] || [];
     const sh = openSheet(`<div class="hdr">${trackHeader(t)}</div>
-      ${tags.length ? tags.map((g) => `<div class="qrow"><div class="meta" data-go="${g.position}" style="cursor:pointer"><div class="t"><span style="color:var(--accent)">${fmt(g.position)}</span>&nbsp; ${esc(g.description)}</div></div>
-        <button class="iconbtn sm" data-del="${g.id}" aria-label="Delete tag">${ic('x', 20)}</button></div>`).join('') : '<div class="sub" style="margin:8px 0">No tags yet.</div>'}
-      <label class="lbl" for="tgt">Time (m:ss)</label><input class="field" id="tgt" inputmode="text" placeholder="1:23" value="${isCur ? fmt(curPos()) : ''}" autocomplete="off">
-      <label class="lbl" for="tgd">Description</label><input class="field" id="tgd" maxlength="300" placeholder="The guitar solo" autocomplete="off">
-      <div class="btnrow"><button class="btn" data-x="close">Done</button><button class="btn primary" data-x="add">Add tag</button></div>`);
+      ${tags.length ? tags.map((g) => `<div class="qrow"><div class="meta" data-go="${g.position}" ${g.end_position != null ? `data-end="${g.end_position}"` : ''} style="cursor:pointer"><div class="t"><span style="color:var(--accent)">${rangeLabel(g.position, g.end_position)}</span>&nbsp; ${esc(g.description)}</div>${g.end_position != null ? `<div class="s">Clip · ${fmt(g.end_position - g.position)} long</div>` : ''}</div>
+        <button class="iconbtn sm" data-del="${g.id}" aria-label="Delete">${ic('x', 20)}</button></div>`).join('') : '<div class="sub" style="margin:8px 0">No tags yet.</div>'}
+      <label class="lbl" for="tgt">Start (m:ss)</label>
+      <div class="inrow"><input class="field" id="tgt" inputmode="text" placeholder="1:23" value="${esc(keep.start ?? (isCur() ? fmt(curPos()) : ''))}" autocomplete="off">${isCur() ? '<button class="btn sm" data-now="tgt">Now</button>' : ''}</div>
+      <label class="lbl" for="tge">End (optional — makes it a clip that plays only this portion)</label>
+      <div class="inrow"><input class="field" id="tge" inputmode="text" placeholder="2:30" value="${esc(keep.end ?? '')}" autocomplete="off">${isCur() ? '<button class="btn sm" data-now="tge">Now</button>' : ''}</div>
+      <div class="lens">${[['15 s', 15], ['30 s', 30], ['1 min', 60], ['5 min', 300]].map(([l, s]) => `<button class="hchip" data-len="${s}">+${l}</button>`).join('')}<span class="s">from start</span></div>
+      <label class="lbl" for="tgd">Description</label><input class="field" id="tgd" maxlength="300" placeholder="The guitar solo" value="${esc(keep.desc ?? '')}" autocomplete="off">
+      <div class="btnrow"><button class="btn" data-x="close">Done</button><button class="btn primary" data-x="add">Add</button></div>`);
+    const vals = () => ({ start: $('#tgt', sh).value, end: $('#tge', sh).value, desc: $('#tgd', sh).value });
     $('[data-x=close]', sh).onclick = closeSheet;
-    $('[data-x=add]', sh).onclick = () => run(async () => {
-      const secs = parseTime($('#tgt', sh).value);
-      if (isNaN(secs)) throw new Error('Enter time like 1:23');
-      await api('POST', `/tracks/${enc(t.id)}/tags`, { position: secs, description: $('#tgd', sh).value.trim() });
-      S.tags[t.id] = (await api('GET', `/tracks/${enc(t.id)}/tags`)).tags; draw(); update(true);
+    delegate(sh, '[data-now]', (b) => { $('#' + b.dataset.now, sh).value = fmt(curPos()); });
+    delegate(sh, '[data-len]', (b) => {
+      const s = parseTime($('#tgt', sh).value);
+      if (isNaN(s)) return toast('Enter a start time first', true);
+      $('#tge', sh).value = fmt(s + +b.dataset.len);
     });
-    delegate(sh, '[data-del]', (b) => run(async () => { await api('DELETE', `/tags/${b.dataset.del}`); S.tags[t.id] = (await api('GET', `/tracks/${enc(t.id)}/tags`)).tags; draw(); update(true); }));
-    delegate(sh, '[data-go]', (b) => { closeSheet(); playFrom(t, +b.dataset.go); });
+    $('[data-x=add]', sh).onclick = () => run(async () => {
+      const v = vals(), start = parseTime(v.start), end = v.end.trim() ? parseTime(v.end) : null;
+      if (isNaN(start)) throw new Error('Enter a start time like 1:23');
+      if (end !== null && isNaN(end)) throw new Error('Enter the end time like 2:30, or leave it empty');
+      if (end !== null && end <= start) throw new Error('The end must be after the start');
+      await api('POST', `/tracks/${enc(t.id)}/tags`, { position: start, end_position: end, description: v.desc.trim() });
+      S.tags[t.id] = (await api('GET', `/tracks/${enc(t.id)}/tags`)).tags; S.clipsStale = true; draw(); update(true);
+    });
+    delegate(sh, '[data-del]', (b) => run(async () => { await api('DELETE', `/tags/${b.dataset.del}`); S.tags[t.id] = (await api('GET', `/tracks/${enc(t.id)}/tags`)).tags; S.clipsStale = true; draw(vals()); update(true); }));
+    delegate(sh, '[data-go]', (b) => { closeSheet(); playFrom(t, +b.dataset.go, b.dataset.end != null ? +b.dataset.end : null); });
   };
   draw();
 }
+
 // Play a track from a position: seek if it's already loaded, else load it first (tags work while idle too).
-function playFrom(t, pos) {
+function playFrom(t, pos, end = null) {
+  if (end != null) return playTrack(t, pos, end); // a clip: reload so the end time applies
   const cur = curTrack();
   if (cur && cur.id === t.id) run(async () => { await api('POST', `/seek/${pos}`); if (S.np.state === 'paused') await api('POST', '/resume'); await poll(); });
   else playTrack(t, pos);
@@ -421,7 +473,7 @@ async function queueSheet() {
   const draw = async () => {
     const q = (await api('GET', '/queue')).queue;
     const sh = openSheet(`<h3>Up next</h3>${q.length ? q.map((t, i) => `<div class="qrow" style="--h:${hue(t.id)}">${artHtml(t)}
-        <div class="meta" data-play="${i}" style="cursor:pointer"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.channel)}</div></div>
+        <div class="meta" data-play="${i}" style="cursor:pointer"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.channel)}${clipSuffix(t)}</div></div>
         <button class="iconbtn sm" data-mv="${i}" data-to="${i - 1}" ${i === 0 ? 'disabled style="opacity:.3"' : ''} aria-label="Move up">${ic('up', 20)}</button>
         <button class="iconbtn sm" data-mv="${i}" data-to="${i + 1}" ${i === q.length - 1 ? 'disabled style="opacity:.3"' : ''} aria-label="Move down">${ic('down', 20)}</button>
         <button class="iconbtn sm" data-rm="${i}" aria-label="Remove">${ic('x', 20)}</button></div>`).join('')
@@ -528,7 +580,7 @@ async function playlistEditor(id) {
   let pl = await run(() => api('GET', `/playlists/${id}`)); if (!pl) return;
   const draw = () => {
     const sh = openSheet(`<h3>${esc(pl.name)}</h3>${pl.tracks.length ? pl.tracks.map((t, i) => `<div class="qrow" style="--h:${hue(t.id)}">${artHtml(t)}
-        <div class="meta"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.channel)}</div></div>
+        <div class="meta"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.channel)}${clipSuffix(t)}</div></div>
         <button class="iconbtn sm" data-mv="${i}" data-to="${i - 1}" ${i === 0 ? 'disabled style="opacity:.3"' : ''} aria-label="Move up">${ic('up', 20)}</button>
         <button class="iconbtn sm" data-mv="${i}" data-to="${i + 1}" ${i === pl.tracks.length - 1 ? 'disabled style="opacity:.3"' : ''} aria-label="Move down">${ic('down', 20)}</button>
         <button class="iconbtn sm" data-rm="${i}" aria-label="Remove">${ic('x', 20)}</button></div>`).join('') : '<div class="sub">Empty. Long-press tracks elsewhere and choose “Add to playlist…”.</div>'}
@@ -611,7 +663,7 @@ let lpTimer = null, lpFired = false, lpStart = null;
 const mainEl = $('#main');
 mainEl.addEventListener('pointerdown', (e) => {
   lpFired = false;
-  const row = e.target.closest('.row[data-id],.row[data-pl]');
+  const row = e.target.closest('.row[data-id],.row[data-pl],.row[data-clip]');
   if (!row || e.target.closest('button')) return;
   lpStart = { x: e.clientX, y: e.clientY };
   lpTimer = setTimeout(() => { lpFired = true; try { navigator.vibrate && navigator.vibrate(15); } catch {} rowMenu(row); }, 450);
@@ -619,15 +671,25 @@ mainEl.addEventListener('pointerdown', (e) => {
 ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => mainEl.addEventListener(ev, () => clearTimeout(lpTimer)));
 mainEl.addEventListener('pointermove', (e) => { if (lpStart && Math.hypot(e.clientX - lpStart.x, e.clientY - lpStart.y) > 10) clearTimeout(lpTimer); });
 mainEl.addEventListener('contextmenu', (e) => {
-  const row = e.target.closest('.row[data-id],.row[data-pl]');
+  const row = e.target.closest('.row[data-id],.row[data-pl],.row[data-clip]');
   if (row) { e.preventDefault(); clearTimeout(lpTimer); rowMenu(row); }
 });
-function rowMenu(row) { if (row.dataset.pl) playlistMenu(row.dataset.pl); else trackMenu(T[row.dataset.id], row.dataset.ctx); }
+const findClip = (id) => S.clips.find((c) => c.tag_id === +id);
+function rowMenu(row) {
+  if (row.dataset.clip) return clipMenu(findClip(row.dataset.clip));
+  if (row.dataset.pl) return playlistMenu(row.dataset.pl);
+  trackMenu(T[row.dataset.id], row.dataset.ctx);
+}
 
 mainEl.addEventListener('click', (e) => {
   if (lpFired) { lpFired = false; return; }
   const star = e.target.closest('[data-star]'); if (star) return toggleFav(T[star.dataset.star]);
-  const lib = e.target.closest('[data-lib]'); if (lib) { S.libTab = lib.dataset.lib; renderMain(); return; }
+  const lib = e.target.closest('[data-lib]');
+  if (lib) {
+    S.libTab = lib.dataset.lib; renderMain();
+    if (S.libTab === 'clips' && S.clipsStale) run(async () => { await loadClips(); renderMain(); });
+    return;
+  }
   const jump = e.target.closest('[data-jump]');
   if (jump) { const el = document.getElementById('h-' + jump.dataset.jump); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (e.target.closest('[data-demo]')) return;
@@ -640,6 +702,7 @@ mainEl.addEventListener('click', (e) => {
     if (act === 'import') return importPlaylist();
     if (act === 'newplaylist') return promptSheet('New playlist', 'Name').then((name) => name && run(async () => { await api('POST', '/playlists', { name, tracks: [] }); await loadPlaylists(); renderMain(); }));
     if (act === 'plmenu') return playlistMenu(a.dataset.pl);
+    if (act === 'clipmenu') return clipMenu(findClip(a.dataset.clip));
     if (act === 'newsched') return scheduleSheet(null);
     if (act === 'schtoggle') {
       const s = S.schedules.find((x) => x.id === +a.dataset.sch);
@@ -647,6 +710,7 @@ mainEl.addEventListener('click', (e) => {
     }
   }
   const sch = e.target.closest('.sched[data-sch]'); if (sch) return scheduleSheet(S.schedules.find((x) => x.id === +sch.dataset.sch));
+  const cl = e.target.closest('.row[data-clip]'); if (cl) { const c = findClip(cl.dataset.clip); return c && playFrom(clipTrack(c), c.start, c.end); }
   const pl = e.target.closest('.row[data-pl]'); if (pl) return playPlaylist(S.playlists.find((x) => x.id === +pl.dataset.pl));
   const row = e.target.closest('.row[data-id]'); if (row) rowTap(row.dataset.id, row.dataset.ctx);
 });
@@ -669,7 +733,8 @@ document.addEventListener('click', (e) => {
   if (act === 'sleep') return sleepSheet();
   if (act === 'speakers') return speakersSheet();
   if (act === 'tags') return tagsSheet(curTrack());
-  if (act === 'gotag') return playFrom(curTrack(), +a.dataset.pos);
+  if (act === 'gotag') return playFrom(curTrack(), +a.dataset.pos, a.dataset.end != null ? +a.dataset.end : null);
+  if (act === 'fulltrack') return playTrack(curTrack(), curPos());
 }, true);
 
 document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));

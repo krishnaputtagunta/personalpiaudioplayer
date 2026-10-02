@@ -212,3 +212,13 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bord
 .presets { display: flex; gap: 8px; margin: 10px 0 4px; }
 .presets .btn { flex: 1; padding: 0; }
 .sheet input[type=range] { height: 40px; }
+
+/* ---- clips --------------------------------------------------------------------------- */
+.scrub .band { position: absolute; top: 11px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .38); pointer-events: none; }
+.scrub .band.clip { background: var(--accent); opacity: .5; top: 10px; height: 8px; }
+.clipnote { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 0; padding: 6px 6px 6px 14px; border-radius: 14px; background: var(--glass); font-size: 14px; }
+.clipnote b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.inrow { display: flex; gap: 8px; align-items: center; }
+.inrow .field { flex: 1; min-width: 0; }
+.lens { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.lens .s { color: var(--muted); font-size: 12px; }
