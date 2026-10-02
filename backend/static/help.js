@@ -69,7 +69,7 @@ function renderHelp() {
       <li>${mk(10)}<b>Queue</b> See, reorder or clear what plays next. The badge counts waiting tracks.</li>
       <li>${mk(11)}<b>Tags</b> Bookmark moments in this track.</li>
       <li>${mk(12)}<b>Sleep timer</b> Stop after 15 to 90 minutes. Shows the minutes left.</li>
-      <li>${mk(13)}<b>Volume</b> Sets the Pi’s output volume. Tap the speaker to mute.</li>
+      <li>${mk(13)}<b>Volume</b> Sets the Pi’s output volume. Tap the speaker to mute. The speaker button at the top of every screen opens a bigger volume panel with presets.</li>
     </ol>`);
 
   const fav = sec('fav', 'Favorites, tags & playlists', `

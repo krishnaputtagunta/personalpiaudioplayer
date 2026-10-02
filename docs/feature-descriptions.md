@@ -36,7 +36,7 @@ so they are never stored). Audio only; no video is downloaded or shown. A mini-p
 | −10 / +10 | Jumps back or forward ten seconds. |
 | Progress bar | Tap or drag to jump to any point. Shows elapsed and total time. |
 | Next | Plays the next queued track (stops if the queue is empty). |
-| Volume | Slider for the Pi's output volume; the speaker icon mutes. |
+| Volume | Speaker button in the top bar (always available) opens a sheet with a big percentage, slider, −/+ 5 buttons, presets (10 / 25 / 50 / 75 / 100) and Mute. Now Playing also has a slider. The page tracks changes made outside the app. |
 
 **Now Playing** is the full-screen view, opened by tapping the mini-player. It has a blurred, color-tinted
 background that changes with each track, big artwork, and all the controls above.
