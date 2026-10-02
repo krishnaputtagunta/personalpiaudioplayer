@@ -54,6 +54,7 @@ const P = {
   plus: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
   x: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
   minus: 'M19 13H5v-2h14v2z',
+  edit: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
   down: 'M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z', up: 'M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z',
   more: 'M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
   search: 'M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z',
@@ -108,7 +109,10 @@ async function poll() {
 }
 async function loadFavs() { const d = await api('GET', '/favorites'); S.favs = d.favorites; S.favMap = new Map(S.favs.map((f) => [f.id, f])); S.favs.forEach((f) => (T[f.id] = { ...T[f.id], ...f })); }
 async function loadPlaylists() { S.playlists = (await api('GET', '/playlists')).playlists; }
-async function loadClips() { S.clips = (await api('GET', '/clips')).clips; S.clipsStale = false; }
+async function loadClips() {
+  S.clips = (await api('GET', '/clips')).clips; S.clipsStale = false;
+  S.clips.forEach((c) => (T[c.id] = { ...T[c.id], id: c.id, title: c.title, channel: c.channel, duration: c.duration, thumbnail: c.thumbnail }));
+}
 async function loadSchedules() { S.schedules = (await api('GET', '/schedules')).schedules; }
 async function loadSpeakers() { S.speakers = (await api('GET', '/speakers')).speakers; }
 async function loadTags(id) { try { S.tags[id] = (await api('GET', `/tracks/${encodeURIComponent(id)}/tags`)).tags; update(true); } catch {} }
@@ -160,7 +164,7 @@ function renderMain() {
     m.innerHTML = renderHelp();
   } else {
     m.innerHTML = `<button class="btn primary sm" data-a="newsched" style="margin:2px 0 12px">${ic('plus', 18)}&nbsp;New schedule</button>` +
-      (S.schedules.length ? S.schedules.map(schedRow).join('') : `<div class="empty">Schedules play things automatically, like the news at 7:30 on weekdays.</div>`);
+      (S.schedules.length ? [...S.schedules].sort((a, b) => a.time.localeCompare(b.time)).map(schedRow).join('') : `<div class="empty">Schedules play things automatically, like the news at 7:30 on weekdays.</div>`);
   }
 }
 
@@ -186,24 +190,51 @@ function clipMenu(c) {
 }
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const WEEKDAYS = [0, 1, 2, 3, 4], WEEKEND = [5, 6], EVERYDAY = [0, 1, 2, 3, 4, 5, 6];
 function daysLabel(d) {
   const s = [...d].sort().join();
-  return s === '0,1,2,3,4,5,6' ? 'Every day' : s === '0,1,2,3,4' ? 'Weekdays' : s === '5,6' ? 'Weekends' : [...d].sort().map((i) => DAYS[i]).join(' ');
+  return s === EVERYDAY.join() ? 'Every day' : s === WEEKDAYS.join() ? 'Weekdays' : s === WEEKEND.join() ? 'Weekends' : [...d].sort().map((i) => DAYS[i]).join(' ');
 }
 const destName = (id) => (S.speakers.find((s) => s.id === id) || {}).name;
+const trackTitle = (id) => ((T[id] || {}).title) || 'Track';
+// What an item is, e.g. "🔍 morning news", and what it does with its track, e.g. "clip 0:10–0:25" or "from 0:30".
 function itemLabel(it) {
-  if (it.type === 'search') return `🔍 “${it.searchQuery}”`;
+  if (it.type === 'search') return `🔍 ${it.searchQuery}`;
   if (it.type === 'playlist') return '☰ ' + ((S.playlists.find((p) => String(p.id) === String(it.targetId)) || {}).name || 'Playlist');
-  return '★ ' + ((T[it.targetId] || {}).title || 'Track');
+  return (it.end != null ? '✂ ' : '★ ') + trackTitle(it.targetId);
+}
+function itemSub(it) {
+  const range = it.end != null ? `clip ${fmt(it.start || 0)}–${fmt(it.end)}` : it.start ? `starts at ${fmt(it.start)}` : '';
+  if (it.type === 'search') return ['searched fresh each run, top result', range].filter(Boolean).join(' · ');
+  if (it.type === 'playlist') return 'all tracks, in order';
+  return range || 'whole track';
+}
+function endTime(time, mins) {
+  const [h, m] = String(time || '0:0').split(':').map(Number);
+  const t = (h || 0) * 60 + (m || 0) + (mins || 0), next = t >= 1440, x = t % 1440;
+  return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}${next ? ' (+1 day)' : ''}`;
+}
+// Uses this device's clock and days; the Pi's own clock is what actually fires the schedule.
+function nextRunText(s) {
+  if (!s.enabled) return 'Off';
+  const now = new Date(), [h, m] = s.time.split(':').map(Number);
+  for (let add = 0; add < 8; add++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + add, h, m, 0);
+    const wd = (d.getDay() + 6) % 7;
+    if (d <= now || !s.days.includes(wd)) continue;
+    return `Next: ${add === 0 ? 'Today' : add === 1 ? 'Tomorrow' : DAYS[wd]} ${s.time}`;
+  }
+  return 'No day selected';
 }
 function schedRow(s) {
-  const first = s.items[0] ? itemLabel(s.items[0]) : '';
-  const more = s.items.length > 1 ? ` +${s.items.length - 1} more` : '';
+  const chips = s.items.slice(0, 3).map((it) => `<span class="ichip">${esc(itemLabel(it))}</span>`).join('') +
+    (s.items.length > 3 ? `<span class="ichip">+${s.items.length - 3}</span>` : '');
   return `<div class="sched${s.enabled ? '' : ' off'}" data-sch="${s.id}">
-    <div class="time">${esc(s.time)}</div>
-    <div class="meta"><div style="font-weight:600">${esc(s.name || 'Schedule')}</div>
+    <div class="timecol"><div class="time">${esc(s.time)}</div><div class="until">to ${esc(endTime(s.time, s.duration_min))}</div></div>
+    <div class="meta"><div class="ttl">${esc(s.name || 'Schedule')}</div>
       <div class="s">${daysLabel(s.days)} · ${s.duration_min} min${destName(s.destination_id) ? ' · ' + esc(destName(s.destination_id)) : ''}</div>
-      <div class="s">${esc(first)}${more}</div></div>
+      <div class="s nxt">${esc(nextRunText(s))}</div>
+      <div class="ichips">${chips}</div></div>
     <button class="switch${s.enabled ? ' on' : ''}" data-a="schtoggle" data-sch="${s.id}" role="switch" aria-checked="${s.enabled}" aria-label="Enabled"></button></div>`;
 }
 
@@ -322,7 +353,7 @@ function setTab(tab) {
   window.scrollTo(0, 0);
   mainSig = ''; update(); renderMain();
   if (tab === 'library') run(async () => { await Promise.all([loadFavs(), loadPlaylists(), loadClips()]); renderMain(); });
-  if (tab === 'schedules') run(async () => { await Promise.all([loadSchedules(), loadPlaylists(), loadSpeakers(), loadFavs()]); renderMain(); });
+  if (tab === 'schedules') run(async () => { await Promise.all([loadSchedules(), loadPlaylists(), loadSpeakers(), loadFavs(), loadClips()]); renderMain(); });
 }
 function openNP() { if (!curTrack()) return; S.npOpen = true; $('#np').classList.add('open'); $('#mini').hidden = true; npSig = ''; renderNP(); tickProgress(); }
 function closeNP() { S.npOpen = false; $('#np').classList.remove('open'); miniSig = ''; update(); }
@@ -607,68 +638,155 @@ async function playlistEditor(id) {
 }
 
 /* schedules ---------------------------------------------------------------------------- */
-function scheduleSheet(existing) {
-  const draft = existing ? JSON.parse(JSON.stringify(existing))
-    : { name: '', enabled: true, time: '07:00', days: [0, 1, 2, 3, 4], duration_min: 30, destination_id: (S.np && S.np.speaker) || (S.speakers[0] && S.speakers[0].id) || null, items: [] };
-  let adding = null;
+// A schedule: when (time + days), how long, where (output), and an ordered list of items. An item is a search
+// (fresh each run), a favorite or clip (a track with an optional start/end), or a playlist.
+const parseOpt = (s) => (String(s || '').trim() ? parseTime(s) : null); // empty -> null, bad -> NaN
+
+function scheduleSheet(existing, duplicate) {
+  const src = existing || duplicate;
+  const draft = src ? JSON.parse(JSON.stringify(src))
+    : { name: '', enabled: true, time: '07:00', days: [...WEEKDAYS], duration_min: 30, destination_id: null, items: [] };
+  if (duplicate) { delete draft.id; draft.name = (draft.name || 'Schedule') + ' (copy)'; draft.enabled = false; }
+  let adding = null; // the item editor: { index (null = new), type, query, targetId, start, end }
+
+  const clipLabel = (c) => `${c.description || c.title} · ${rangeLabel(c.start, c.end)}`;
   const draw = () => {
-    const sh = openSheet(`<h3>${existing ? 'Edit schedule' : 'New schedule'}</h3>
-      <label class="lbl" for="sn">Name</label><input class="field" id="sn" value="${esc(draft.name)}" placeholder="Morning news" maxlength="60" autocomplete="off">
-      <label class="lbl" for="st">Start time</label><input class="field" id="st" type="time" step="60" value="${esc(draft.time)}">
-      <label class="lbl">Days</label><div class="days">${DAYS.map((d, i) => `<button data-day="${i}" class="${draft.days.includes(i) ? 'on' : ''}" aria-pressed="${draft.days.includes(i)}">${d[0]}</button>`).join('')}</div>
-      <label class="lbl" for="sd">Total duration (minutes) — playback hard-stops after this</label><input class="field" id="sd" type="number" min="1" max="1440" inputmode="numeric" value="${draft.duration_min}">
-      <label class="lbl" for="sdest">Play through</label><select class="field" id="sdest"><option value="">Current output</option>${S.speakers.map((s) => `<option value="${esc(s.id)}" ${s.id === draft.destination_id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
-      <label class="lbl">Plays in order</label>
-      ${draft.items.map((it, i) => `<div class="itemcard"><div class="meta">${esc(itemLabel(it))}<small>${it.type === 'search' ? 'searched fresh each time, top result' : it.type}</small></div>
-        <button class="iconbtn sm" data-mv="${i}" data-to="${i - 1}" ${i === 0 ? 'disabled style="opacity:.3"' : ''} aria-label="Move up">${ic('up', 18)}</button>
-        <button class="iconbtn sm" data-mv="${i}" data-to="${i + 1}" ${i === draft.items.length - 1 ? 'disabled style="opacity:.3"' : ''} aria-label="Move down">${ic('down', 18)}</button>
-        <button class="iconbtn sm" data-rm="${i}" aria-label="Remove">${ic('x', 18)}</button></div>`).join('')}
-      ${adding ? addItemHtml() : `<button class="btn sm" data-x="additem">${ic('plus', 18)}&nbsp;Add item</button>`}
-      <div class="btnrow split" style="margin-top:22px">${existing ? '<button class="btn danger" data-x="delete">Delete</button><button class="btn" data-x="run">Run now</button>' : ''}<button class="btn primary" data-x="save">Save</button></div>`);
-    const sync = () => { draft.name = $('#sn', sh).value; draft.time = $('#st', sh).value; draft.duration_min = parseInt($('#sd', sh).value, 10) || 0; draft.destination_id = $('#sdest', sh).value || null; };
+    const sh = openSheet(`<h3>${existing ? 'Edit schedule' : duplicate ? 'Duplicate schedule' : 'New schedule'}</h3>
+      <input class="field" id="sn" value="${esc(draft.name)}" placeholder="Name, e.g. Morning news" maxlength="60" autocomplete="off" aria-label="Name">
+
+      <div class="schsec"><h4>When</h4>
+        <input class="field timebig" id="st" type="time" step="60" value="${esc(draft.time)}" aria-label="Start time">
+        <div class="chipsrow">${[['Every day', EVERYDAY], ['Weekdays', WEEKDAYS], ['Weekends', WEEKEND]].map(([l, d]) =>
+          `<button class="hchip${[...draft.days].sort().join() === d.join() ? ' on' : ''}" data-dayset="${d.join()}">${l}</button>`).join('')}</div>
+        <div class="days">${DAYS.map((d, i) => `<button data-day="${i}" class="${draft.days.includes(i) ? 'on' : ''}" aria-pressed="${draft.days.includes(i)}" aria-label="${d}">${d[0]}</button>`).join('')}</div>
+      </div>
+
+      <div class="schsec"><h4>How long</h4>
+        <div class="chipsrow">${[15, 30, 45, 60, 90].map((m) => `<button class="hchip${draft.duration_min === m ? ' on' : ''}" data-dur="${m}">${m} min</button>`).join('')}</div>
+        <div class="inrow"><input class="field" id="sd" type="number" min="1" max="1440" inputmode="numeric" value="${draft.duration_min || ''}" aria-label="Minutes" style="max-width:110px"><span class="s" id="endlbl"></span></div>
+        <div class="sub" style="margin:6px 0 0">Everything stops after this, even mid-track.</div>
+      </div>
+
+      <div class="schsec"><h4>Play through</h4>
+        <div class="pills">
+          <button class="pill${!draft.destination_id ? ' on' : ''}" data-dest="">Current output</button>
+          ${S.speakers.map((s) => `<button class="pill${s.id === draft.destination_id ? ' on' : ''}" data-dest="${esc(s.id)}">${ic(spkIcon(s.type), 18)}${esc(s.name)}</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="schsec"><h4>Plays in order</h4>
+        ${draft.items.length ? draft.items.map((it, i) => `<div class="itemcard"><span class="itemnum">${i + 1}</span>
+          <div class="meta">${esc(itemLabel(it))}<small>${esc(itemSub(it))}</small></div>
+          <button class="iconbtn sm" data-mv="${i}" data-to="${i - 1}" ${i === 0 ? 'disabled style="opacity:.3"' : ''} aria-label="Move up">${ic('up', 18)}</button>
+          <button class="iconbtn sm" data-mv="${i}" data-to="${i + 1}" ${i === draft.items.length - 1 ? 'disabled style="opacity:.3"' : ''} aria-label="Move down">${ic('down', 18)}</button>
+          <button class="iconbtn sm" data-edit="${i}" aria-label="Edit item">${ic('edit', 18)}</button>
+          <button class="iconbtn sm" data-rm="${i}" aria-label="Remove item">${ic('x', 18)}</button></div>`).join('')
+          : '<div class="sub">Nothing yet. Add what should play.</div>'}
+        ${adding ? addItemHtml() : `<button class="btn sm" data-x="additem" style="margin-top:6px">${ic('plus', 18)} Add item</button>`}
+      </div>
+
+      <div class="btnrow split" style="margin-top:20px">
+        ${existing ? '<button class="btn" data-x="run">Run now</button><button class="btn" data-x="dup">Duplicate</button>' : ''}
+      </div>
+      <div class="btnrow split">${existing ? '<button class="btn danger" data-x="delete">Delete</button>' : '<button class="btn" data-x="cancel">Cancel</button>'}<button class="btn primary" data-x="save">Save</button></div>`);
+
+    const endLbl = () => { const t = $('#st', sh).value, m = parseInt($('#sd', sh).value, 10) || 0; $('#endlbl', sh).textContent = t && m ? `Ends at ${endTime(t, m)}` : ''; };
+    const sync = () => { draft.name = $('#sn', sh).value; draft.time = $('#st', sh).value; draft.duration_min = parseInt($('#sd', sh).value, 10) || 0; };
+    endLbl();
+    $('#st', sh).addEventListener('input', endLbl); $('#sd', sh).addEventListener('input', endLbl);
+    delegate(sh, '[data-dayset]', (b) => { sync(); draft.days = b.dataset.dayset.split(',').map(Number); draw(); });
     delegate(sh, '[data-day]', (b) => { sync(); const d = +b.dataset.day; draft.days = draft.days.includes(d) ? draft.days.filter((x) => x !== d) : [...draft.days, d]; draw(); });
+    delegate(sh, '[data-dur]', (b) => { sync(); draft.duration_min = +b.dataset.dur; draw(); });
+    delegate(sh, '[data-dest]', (b) => { sync(); draft.destination_id = b.dataset.dest || null; draw(); });
     delegate(sh, '[data-mv]', (b) => { sync(); const a = +b.dataset.mv, to = +b.dataset.to; draft.items.splice(to, 0, draft.items.splice(a, 1)[0]); draw(); });
-    delegate(sh, '[data-rm]', (b) => { sync(); draft.items.splice(+b.dataset.rm, 1); draw(); });
-    const add = $('[data-x=additem]', sh); if (add) add.onclick = () => { sync(); adding = { type: 'search', targetId: '', query: '' }; draw(); };
+    delegate(sh, '[data-rm]', (b) => { sync(); draft.items.splice(+b.dataset.rm, 1); adding = null; draw(); });
+    delegate(sh, '[data-edit]', (b) => {
+      sync(); const i = +b.dataset.edit, it = draft.items[i];
+      adding = { index: i, type: it.type, query: it.searchQuery || '', targetId: it.targetId || '', start: it.start != null ? fmt(it.start) : '', end: it.end != null ? fmt(it.end) : '' };
+      draw();
+    });
+    const add = $('[data-x=additem]', sh); if (add) add.onclick = () => { sync(); adding = { index: null, type: 'search', query: '', targetId: '', start: '', end: '' }; draw(); };
     if (adding) bindAddItem(sh, sync);
-    const save = $('[data-x=save]', sh);
-    save.onclick = () => run(async () => {
+
+    $('[data-x=save]', sh).onclick = () => run(async () => {
       sync();
       if (!draft.time) throw new Error('Pick a start time');
       if (!draft.days.length) throw new Error('Pick at least one day');
-      if (draft.duration_min < 1) throw new Error('Enter a duration in minutes');
+      if (draft.duration_min < 1) throw new Error('Enter how many minutes it should run');
       if (!draft.items.length) throw new Error('Add at least one item to play');
       const body = { name: draft.name.trim(), enabled: draft.enabled, time: draft.time, days: draft.days, duration_min: draft.duration_min, destination_id: draft.destination_id, items: draft.items };
       if (existing) await api('PUT', `/schedules/${existing.id}`, body); else await api('POST', '/schedules', body);
       await loadSchedules(); closeSheet(); mainSig = ''; renderMain(); toast('Schedule saved');
     });
+    const cancel = $('[data-x=cancel]', sh); if (cancel) cancel.onclick = closeSheet;
     const del = $('[data-x=delete]', sh);
     if (del) del.onclick = async () => { if (await confirmSheet('Delete this schedule?')) run(async () => { await api('DELETE', `/schedules/${existing.id}`); await loadSchedules(); renderMain(); }); };
+    const dup = $('[data-x=dup]', sh); if (dup) dup.onclick = () => scheduleSheet(null, existing);
     const rn = $('[data-x=run]', sh);
-    if (rn) rn.onclick = () => run(async () => { closeSheet(); toast('Starting schedule…'); await api('POST', `/schedules/${existing.id}/run`); await poll(); });
+    if (rn) rn.onclick = () => run(async () => {
+      rn.disabled = true; rn.textContent = 'Starting…';
+      try { await api('POST', `/schedules/${existing.id}/run`); closeSheet(); toast('Schedule started'); await poll(); }
+      finally { rn.disabled = false; rn.textContent = 'Run now'; }
+    });
   };
-  const addItemHtml = () => `<div class="itemcard" style="display:block;padding:12px">
-      <div class="seg" style="margin-top:0">${['search', 'track', 'playlist'].map((k) => `<button data-kind="${k}" class="${adding.type === k ? 'on' : ''}">${{ search: 'Search', track: 'Favorite', playlist: 'Playlist' }[k]}</button>`).join('')}</div>
-      ${adding.type === 'search' ? `<input class="field" id="aq" placeholder="morning news briefing" value="${esc(adding.query)}" autocomplete="off"><div class="sub" style="margin:6px 0 0">Searched again every time it runs; the top result plays.</div>`
-        : adding.type === 'track' ? `<select class="field" id="at"><option value="">Choose a favorite…</option>${S.favs.map((f) => `<option value="${esc(f.id)}" ${f.id === adding.targetId ? 'selected' : ''}>${esc(f.title)}</option>`).join('')}</select>`
-        : `<select class="field" id="at"><option value="">Choose a playlist…</option>${S.playlists.map((p) => `<option value="${p.id}" ${String(p.id) === String(adding.targetId) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`}
-      <div class="btnrow"><button class="btn sm" data-x="canceladd">Cancel</button><button class="btn primary sm" data-x="confirmadd">Add to sequence</button></div></div>`;
+
+  const addItemHtml = () => {
+    const a = adding, ranged = a.type !== 'playlist';
+    const target = a.type === 'search'
+      ? `<input class="field" id="aq" placeholder="morning news briefing" value="${esc(a.query)}" autocomplete="off"><div class="sub" style="margin:6px 0 0">Searched again every run; the top result plays.</div>`
+      : a.type === 'track'
+        ? `<select class="field" id="at"><option value="">Choose a favorite…</option>${a.targetId && !S.favs.some((f) => f.id === a.targetId) ? `<option value="${esc(a.targetId)}" selected>${esc(trackTitle(a.targetId))}</option>` : ''}${S.favs.map((f) => `<option value="${esc(f.id)}" ${f.id === a.targetId ? 'selected' : ''}>${esc(f.title)}</option>`).join('')}</select>`
+        : a.type === 'clip'
+          ? `<select class="field" id="at"><option value="">Choose a clip…</option>${S.clips.map((c) => `<option value="${c.tag_id}" ${String(c.tag_id) === String(a.targetId) ? 'selected' : ''}>${esc(clipLabel(c))}</option>`).join('')}</select>${S.clips.length ? '' : '<div class="sub" style="margin:6px 0 0">No clips yet. Add a tag with an end time to make one.</div>'}`
+          : `<select class="field" id="at"><option value="">Choose a playlist…</option>${S.playlists.map((p) => `<option value="${p.id}" ${String(p.id) === String(a.targetId) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select><div class="sub" style="margin:6px 0 0">Entries use their own clip ranges.</div>`;
+    return `<div class="itemcard addpanel">
+      <div class="seg" style="margin-top:0">${[['search', 'Search'], ['track', 'Favorite'], ['clip', 'Clip'], ['playlist', 'Playlist']].map(([k, l]) => `<button data-kind="${k}" class="${a.type === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      ${target}
+      ${ranged ? `<div class="inrow rng"><label>Start<input class="field" id="as" placeholder="0:00" value="${esc(a.start)}" inputmode="text" autocomplete="off"></label>
+        <label>End<input class="field" id="ae" placeholder="whole track" value="${esc(a.end)}" inputmode="text" autocomplete="off"></label></div>
+        <div class="sub" style="margin:4px 0 0">Optional. A start skips an intro; a start and end plays just that portion.</div>` : ''}
+      <div class="btnrow"><button class="btn sm" data-x="canceladd">Cancel</button><button class="btn primary sm" data-x="confirmadd">${a.index == null ? 'Add to sequence' : 'Update item'}</button></div></div>`;
+  };
+
   const bindAddItem = (sh, sync) => {
-    delegate(sh, '[data-kind]', (b) => { sync(); adding.type = b.dataset.kind; adding.targetId = ''; draw(); });
+    const grab = () => { // keep what was typed when the panel redraws
+      adding.query = $('#aq', sh) ? $('#aq', sh).value : adding.query;
+      if ($('#at', sh)) adding.targetId = $('#at', sh).value;
+      if ($('#as', sh)) { adding.start = $('#as', sh).value; adding.end = $('#ae', sh).value; }
+    };
+    delegate(sh, '[data-kind]', (b) => { sync(); grab(); adding.type = b.dataset.kind; adding.targetId = ''; if (adding.type === 'playlist') adding.start = adding.end = ''; draw(); });
+    const at = $('#at', sh);
+    if (at && adding.type === 'clip') at.addEventListener('change', () => { // choosing a clip fills in its range
+      const c = S.clips.find((x) => String(x.tag_id) === at.value);
+      if (c) { $('#as', sh).value = fmt(c.start); $('#ae', sh).value = fmt(c.end); }
+    });
     $('[data-x=canceladd]', sh).onclick = () => { sync(); adding = null; draw(); };
     $('[data-x=confirmadd]', sh).onclick = () => {
-      sync();
+      sync(); grab();
+      let item;
       if (adding.type === 'search') {
-        const q = $('#aq', sh).value.trim(); if (!q) return toast('Type a search', true);
-        draft.items.push({ type: 'search', targetId: null, searchQuery: q });
+        if (!adding.query.trim()) return toast('Type what to search for', true);
+        item = { type: 'search', targetId: null, searchQuery: adding.query.trim() };
+      } else if (adding.type === 'clip') {
+        const c = S.clips.find((x) => String(x.tag_id) === String(adding.targetId));
+        if (!c) return toast('Choose a clip', true);
+        item = { type: 'track', targetId: c.id, searchQuery: null };
       } else {
-        const v = $('#at', sh).value; if (!v) return toast('Choose one', true);
-        draft.items.push({ type: adding.type, targetId: v, searchQuery: null });
+        if (!adding.targetId) return toast('Choose one', true);
+        item = { type: adding.type, targetId: adding.targetId, searchQuery: null };
       }
+      if (item.type !== 'playlist') {
+        const s = parseOpt(adding.start), e = parseOpt(adding.end);
+        if (Number.isNaN(s) || Number.isNaN(e)) return toast('Times look like 1:23 (or leave empty)', true);
+        if (e != null && e <= (s || 0)) return toast('The end must be after the start', true);
+        if (s != null) item.start = s;
+        if (e != null) item.end = e;
+      }
+      if (adding.index == null) draft.items.push(item); else draft.items[adding.index] = item;
       adding = null; draw();
     };
   };
-  Promise.all([loadSpeakers(), loadPlaylists(), loadFavs()]).catch(() => {}).then(draw);
+  Promise.all([loadSpeakers(), loadPlaylists(), loadFavs(), loadClips()]).catch(() => {}).then(draw);
 }
 
 /* ---- events -------------------------------------------------------------------------- */

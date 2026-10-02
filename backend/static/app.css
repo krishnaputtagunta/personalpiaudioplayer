@@ -222,3 +222,29 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bord
 .inrow .field { flex: 1; min-width: 0; }
 .lens { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
 .lens .s { color: var(--muted); font-size: 12px; }
+
+/* ---- schedules (list + editor) ------------------------------------------------------- */
+.sched { align-items: flex-start; }
+.sched .timecol { flex: none; min-width: 74px; }
+.sched .time { font-size: 26px; line-height: 1.1; }
+.sched .until { font-size: 12px; color: var(--muted); }
+.sched .ttl { font-weight: 600; }
+.sched .nxt { color: var(--accent); }
+.sched.off .nxt { color: var(--muted); }
+.sched .switch { margin-top: 4px; }
+.ichips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.ichip { background: var(--glass-2); border-radius: 8px; padding: 2px 8px; font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.schsec { margin-top: 18px; }
+.schsec h4 { margin: 0 0 8px; font-size: 13px; letter-spacing: .02em; color: var(--muted); font-weight: 600; text-transform: none; }
+.timebig { font-size: 28px; font-weight: 700; height: 56px; text-align: center; letter-spacing: -.01em; }
+.chipsrow { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.hchip.on { background: var(--accent); color: var(--accent-ink); }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 999px; background: var(--glass); font-size: 14px; }
+.pill.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.itemnum { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--glass-2); font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.itemcard .meta { white-space: normal; }
+.addpanel { display: block; padding: 12px; }
+.addpanel .rng { margin-top: 10px; align-items: flex-end; }
+.addpanel .rng label { flex: 1; font-size: 12px; color: var(--muted); display: block; }
+.addpanel .rng .field { margin-top: 4px; }
