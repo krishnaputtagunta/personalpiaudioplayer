@@ -96,6 +96,9 @@ class ScheduleItem(BaseModel):
     type: Literal["track", "playlist", "search"]
     targetId: str | None = None
     searchQuery: str | None = None
+    # Optional range for track/search items: skip an intro (start only) or play just a portion (start + end).
+    start: float | None = Field(default=None, ge=0)
+    end: float | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def _check(self):
@@ -104,6 +107,10 @@ class ScheduleItem(BaseModel):
                 raise ValueError("search items need searchQuery")
         elif not self.targetId:
             raise ValueError(f"{self.type} items need targetId")
+        if self.type == "playlist" and (self.start is not None or self.end is not None):
+            raise ValueError("playlist items use their entries' own clip ranges; start/end is not allowed")
+        if self.end is not None and (self.start or 0) >= self.end:
+            raise ValueError("end must be after start")
         return self
 
 

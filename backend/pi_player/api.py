@@ -78,6 +78,7 @@ async def resume():
 
 @router.post("/stop")
 async def stop():
+    scheduler.cancel()  # a manual Stop also ends any schedule's pending hard stop
     await player.stop()
     return await player.now_playing()
 
@@ -355,5 +356,5 @@ async def run_schedule(schedule_id: int):
     s = db.get_schedule(schedule_id)
     if not s:
         raise NotFound("no such schedule")
-    await scheduler.run(s)
+    await scheduler.run(s, raise_errors=True)
     return await player.now_playing()
