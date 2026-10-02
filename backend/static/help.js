@@ -12,7 +12,7 @@ function renderHelp() {
   const sec = (id, title, body) => `<section class="hcard" id="h-${id}"><h2>${title}</h2>${body}</section>`;
   const step = (n, title, text, visual) => `<div class="step"><span class="num">${n}</span><div><b>${title}</b><p>${text}</p>${visual || ''}</div></div>`;
 
-  const chips = [['start', 'Quick start'], ['gestures', 'Gestures'], ['np', 'Now Playing'], ['fav', 'Favorites & tags'], ['queue', 'Queue & repeat'],
+  const chips = [['start', 'Quick start'], ['gestures', 'Gestures'], ['np', 'Now Playing'], ['fav', 'Favorites & tags'], ['clips', 'Clips'], ['queue', 'Queue & repeat'],
     ['out', 'Outputs'], ['sched', 'Schedules'], ['icons', 'Icons'], ['tips', 'Troubleshooting']]
     .map(([k, l]) => `<button class="hchip" data-jump="${k}">${l}</button>`).join('');
 
@@ -82,6 +82,50 @@ function renderHelp() {
     <p class="lead" style="margin-top:14px"><b>Playlists</b> are named, ordered lists. Create one from the queue (<i>Save as playlist</i>), from a track’s menu (<i>Add to playlist…</i>),
       or by pasting a YouTube playlist link in Search. Tap a playlist to play it from the start. Use <span class="iconbtn sm" style="display:inline-grid;vertical-align:middle">${ic('more', 20)}</span> to edit, rename or delete.</p>`);
 
+  const clipTrackBar = (extra = '') => `<div class="cliptl" data-demo><div class="cliptl-bar">
+      <div class="m-tick" style="left:14%"></div><div class="cband" style="left:38%;width:12%"><span>Clip</span></div>${extra}</div>
+      <div class="cliptl-ends"><span>0:00</span><span class="cl-a">2:05</span><span class="cl-b">3:10</span><span>55:00</span></div></div>`;
+  const fakeField = (label, value, now) => `<div class="fk"><span class="fk-l">${label}</span><div class="inrow"><span class="field fk-f">${value}</span>${now ? '<span class="btn sm">Now</span>' : ''}</div></div>`;
+  const clips = sec('clips', 'Clips (play just part of a track)', `
+    <p class="lead">A <b>clip</b> is a portion of a track, such as the best 5 minutes of a long podcast. It plays from its start to its end, then stops or moves to the next queued item.</p>
+    ${clipTrackBar()}
+    <p class="lead" style="margin-top:2px"><span style="color:rgba(255,255,255,.7)">▮</span> a bookmark &nbsp;·&nbsp; <span style="color:var(--accent)">▬</span> a clip (the part that plays)</p>
+
+    <h3 class="hsub">Make a clip</h3>
+    ${step(1, 'Open Tags', 'While a track plays, tap the bookmark icon in Now Playing. Or hold any track and choose <b>Tags…</b> (works even when it isn’t playing).',
+      `<div class="demo" data-demo><div class="tools" style="margin:0"><span class="iconbtn on">${ic('tag')}</span><span class="s" style="align-self:center;color:var(--muted)">← the Tags button</span></div></div>`)}
+    ${step(2, 'Set a start and an end', 'Type times like <code>2:05</code>, or tap <b>Now</b> while it plays to grab the current time. The <b>+30 s</b>-style buttons set the end from the start.',
+      `<div class="demo" data-demo>${fakeField('Start (m:ss)', '2:05', true)}${fakeField('End (optional — makes it a clip)', '3:10', true)}
+        <div class="lens"><span class="hchip">+15 s</span><span class="hchip">+30 s</span><span class="hchip">+1 min</span><span class="hchip">+5 min</span></div></div>`)}
+    ${step(3, 'Add it', 'Give it a name if you like, then tap <b>Add</b>. Leave the end empty and it’s just a bookmark.')}
+
+    <h3 class="hsub">Play and manage clips</h3>
+    <p class="lead">Open <b>Favorites → Clips</b>. Tap a clip to play it; tap <span class="iconbtn sm" style="display:inline-grid;vertical-align:middle">${ic('more', 20)}</span> or hold it for more.</p>
+    <div class="demo" data-demo>
+      <div class="row dm" style="--h:40">${art(40)}<div class="meta"><div class="t">The sax solo</div><div class="s">Jazz for Sunday Mornings · 2:05–3:10 · 1:05</div></div><span class="iconbtn sm">${ic('more')}</span></div>
+      <div class="row dm" style="--h:200">${art(200)}<div class="meta"><div class="t">Skip to the good part</div><div class="s">Deep Focus – Ambient Piano · 41:10–46:10 · 5:00</div></div><span class="iconbtn sm">${ic('more')}</span></div>
+    </div>
+    <div class="mockmenu" data-demo>${[['play', 'Play clip'], ['next', 'Play next'], ['queue', 'Add to queue'], ['list', 'Add to playlist…'], ['tag', 'Edit tags for this track…'], ['x', 'Delete clip']]
+      .map(([i, l]) => `<div class="menuitem${i === 'x' ? ' danger' : ''}">${ic(i, 22)}<span class="grow">${l}</span></div>`).join('')}</div>
+    <p class="lead">While a clip plays, Now Playing shows a note and a band on the progress bar. <b>Play full track</b> switches to the whole track from where you are.</p>
+    <div class="npmap" data-demo style="--h:40;padding-bottom:10px"><div class="clipnote" style="margin-top:0"><span>Clip <b>2:05–3:10</b></span><span class="btn sm">Play full track</span></div>
+      <div class="m-scrub"><div class="m-track" style="margin-top:22px"><div class="m-fill" style="width:5%"></div><div class="band clip" style="left:38%;width:12%;top:-2px;height:8px;position:absolute;border-radius:3px;background:var(--accent);opacity:.55"></div><div class="m-knob" style="left:5%"></div></div>
+        <div class="s m-times"><span>2:12</span><span>55:00</span></div></div></div>
+
+    <h3 class="hsub">Use clips elsewhere</h3>
+    <ul class="bul">
+      <li><b>Queue</b> — clip menu → <i>Add to queue</i> or <i>Play next</i>. Queue rows show the range, and the next item starts when the clip ends.</li>
+      <li><b>Playlists</b> — clip menu → <i>Add to playlist…</i>. A playlist can hold many clips, even several from the same track. <i>Save as playlist</i> from the queue keeps clip ranges.</li>
+      <li><b>Schedules</b> — add a <i>Clip</i> item (its range is filled in), or give a Search/Favorite item a <b>Start</b> to skip an intro or an <b>End</b> to stop early. For example, the news from 0:40.</li>
+    </ul>
+    <h3 class="hsub">Good to know</h3>
+    <ul class="bul">
+      <li>A clip always starts at its start. Resume positions are only remembered for full tracks.</li>
+      <li>Times can be a second or so off, because streams don’t seek frame-exactly.</li>
+      <li>Live streams have no length, so they can’t have an end time.</li>
+      <li>The end must be after the start, and not past the end of the track.</li>
+    </ul>`);
+
   const queue = sec('queue', 'Queue & repeat', `
     <div class="demo" data-demo>
       <div class="qrow">${art(200)}<div class="meta"><div class="t">Deep Focus – Ambient Piano</div><div class="s">Calm Collective</div></div>
@@ -145,5 +189,5 @@ function renderHelp() {
     <p class="lead">${MOCK ? 'You are in <b>demo mode</b>: everything is fake and nothing makes sound. <a href="./" style="color:var(--accent)">Leave demo mode</a>.'
       : 'Want to practice without sound or changing anything? <button class="btn sm" data-a="mockhelp" style="margin-left:4px">Open demo mode</button>'}</p>`);
 
-  return `<div class="help"><div class="hchips">${chips}</div>${start}${gestures}${np}${fav}${queue}${out}${sched}${icons}${tips}</div>`;
+  return `<div class="help"><div class="hchips">${chips}</div>${start}${gestures}${np}${fav}${clips}${queue}${out}${sched}${icons}${tips}</div>`;
 }
