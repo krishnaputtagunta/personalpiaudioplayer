@@ -53,6 +53,7 @@ const P = {
   tag: 'M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z',
   plus: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
   x: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+  minus: 'M19 13H5v-2h14v2z',
   down: 'M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z', up: 'M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z',
   more: 'M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
   search: 'M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z',
@@ -260,6 +261,7 @@ function update(forceNP) {
   const spk = S.speakers.find((s) => S.np && s.id === S.np.speaker);
   $('#speakerLbl').textContent = spk ? spk.name : 'Output';
   $('#speakerChip svg').innerHTML = `<path d="${P[spkIcon(spk && spk.type)]}"/>`;
+  syncVolUI();
   tickProgress();
 }
 function refreshAll() { mainSig = ''; npSig = ''; miniSig = ''; update(); }
@@ -456,6 +458,50 @@ async function speakersSheet() {
   };
   draw();
 }
+/* volume ------------------------------------------------------------------------------- */
+let volTimer2;
+function syncVolUI() {
+  const n = S.np; if (!n) return;
+  const sl = $('#volsl'), num = $('#volnum');
+  const dragging = sl && document.activeElement === sl;
+  if (sl && !dragging) sl.value = n.volume;
+  if (num) num.textContent = dragging ? sl.value : n.volume;
+  const mb = $('[data-x=vmute]'); if (mb) mb.textContent = n.muted ? 'Unmute' : 'Mute';
+  const nv = $('#volume'); if (nv && document.activeElement !== nv) nv.value = n.volume;
+  const vb = $('#volBtn');
+  vb.querySelector('svg').innerHTML = `<path d="${P[n.muted || n.volume === 0 ? 'muted' : 'vol']}"/>`;
+  vb.classList.toggle('off', !!n.muted);
+  vb.setAttribute('aria-label', n.muted ? 'Volume (muted)' : `Volume ${n.volume}%`);
+}
+function setVolume(level) {
+  level = Math.max(0, Math.min(100, Math.round(level)));
+  if (S.np) S.np.volume = level;
+  syncVolUI();
+  clearTimeout(volTimer2);
+  volTimer2 = setTimeout(() => run(async () => {
+    const r = await api('POST', '/volume', { level });
+    if (S.np) { S.np.volume = r.level; S.np.muted = r.muted; }
+    syncVolUI();
+  }), 100);
+}
+async function volumeSheet() {
+  await poll(); // pick up changes made outside the app
+  const n = S.np || { volume: 0, muted: false };
+  openSheet(`<h3>Volume</h3>
+    <div class="volbig"><span id="volnum">${n.volume}</span><small>%</small></div>
+    <div class="volrow"><button class="iconbtn" data-step="-5" aria-label="Down 5">${ic('minus', 24)}</button>
+      <input type="range" id="volsl" min="0" max="100" value="${n.volume}" aria-label="Volume">
+      <button class="iconbtn" data-step="5" aria-label="Up 5">${ic('plus', 24)}</button></div>
+    <div class="presets">${[10, 25, 50, 75, 100].map((p) => `<button class="btn sm" data-p="${p}">${p}</button>`).join('')}</div>
+    <div class="sub" style="margin:8px 0 0">Sets the Pi's output volume for whichever speaker is active.</div>
+    <div class="btnrow split"><button class="btn" data-x="vmute">${n.muted ? 'Unmute' : 'Mute'}</button><button class="btn primary" data-x="vdone">Done</button></div>`, (sh) => {
+    $('#volsl', sh).addEventListener('input', (e) => setVolume(+e.target.value));
+    delegate(sh, '[data-step]', (b) => setVolume((S.np ? S.np.volume : 0) + +b.dataset.step));
+    delegate(sh, '[data-p]', (b) => setVolume(+b.dataset.p));
+    $('[data-x=vdone]', sh).onclick = closeSheet;
+    $('[data-x=vmute]', sh).onclick = () => run(async () => { await api('POST', '/mute', {}); await poll(); syncVolUI(); });
+  });
+}
 function sleepSheet() {
   const active = S.np && S.np.sleep_remaining;
   menuSheet(null, [
@@ -628,6 +674,7 @@ document.addEventListener('click', (e) => {
 
 document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
 $('#speakerChip').onclick = speakersSheet;
+$('#volBtn').onclick = volumeSheet;
 
 $('#q').addEventListener('keydown', async (e) => {
   if (e.key !== 'Enter') return;

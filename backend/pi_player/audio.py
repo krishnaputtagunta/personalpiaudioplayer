@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 
 from . import config
 from .db import Database
@@ -39,6 +40,7 @@ class Audio:
         self.waking: str | None = None  # speaker id currently being woken (HDMI)
         self._volume = 100
         self._muted = False
+        self._vol_checked = 0.0
 
     # ---- config -------------------------------------------------------------------------
     def _configured(self) -> list[dict]:
@@ -149,7 +151,13 @@ class Audio:
         await self.refresh_volume()
 
     # ---- volume -------------------------------------------------------------------------
+    async def sync_volume(self, max_age: float = 4.0) -> None:
+        """Re-read volume/mute from the system if stale, so changes made outside the app show up."""
+        if time.monotonic() - self._vol_checked >= max_age:
+            await self.refresh_volume()
+
     async def refresh_volume(self) -> None:
+        self._vol_checked = time.monotonic()
         rc, out, _ = await run("pactl", "get-sink-volume", "@DEFAULT_SINK@")
         if rc == 0 and (m := re.search(r"(\d+)%", out)):
             self._volume = int(m.group(1))

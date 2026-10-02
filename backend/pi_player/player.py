@@ -189,6 +189,7 @@ class Player:
 
     # ---- state --------------------------------------------------------------------------
     async def now_playing(self) -> dict:
+        await self.audio.sync_volume()
         state, position, duration = "idle", None, None
         if self.current:
             try:

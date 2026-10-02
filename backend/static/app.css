@@ -201,3 +201,14 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bord
 
 /* custom properties resolve where they are declared, so re-derive the accent where --h is overridden */
 #np, #mini, .row, .art { --accent: hsl(var(--h) 85% 68%); --accent-ink: hsl(var(--h) 60% 12%); }
+
+/* ---- volume button + sheet ----------------------------------------------------------- */
+.volbtn { flex: none; width: 44px; height: 44px; border-radius: 14px; background: var(--glass); display: grid; place-items: center; color: var(--text); }
+.volbtn:active { background: var(--glass-2); }
+.volbtn.off { color: var(--danger); }
+.volbig { text-align: center; font-size: 60px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 4px 0 2px; }
+.volbig small { font-size: 22px; font-weight: 600; color: var(--muted); margin-left: 2px; }
+.volrow { display: flex; align-items: center; gap: 6px; }
+.presets { display: flex; gap: 8px; margin: 10px 0 4px; }
+.presets .btn { flex: 1; padding: 0; }
+.sheet input[type=range] { height: 40px; }
