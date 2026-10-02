@@ -49,6 +49,7 @@ Columns:
 | Feature | Pi API | UI mock | UI real | Notes |
 |---|---|---|---|---|
 | Add to queue / Play next | ✅ | ✅ | ✅ | Menu → Add to queue tested on real |
+| Queue button on the mini-player (count badge) and "Up next" bar when only the queue has tracks (tap to view, ▶ to play) | – | ✅ | ⬜ | Added after the queue was hard to find |
 | Reorder / remove / clear | ✅ | ✅ | ⬜ | |
 | Jump to a queued item | ⬜ | ✅ | ⬜ | |
 | Save queue as playlist | ⬜ | ✅ | ⬜ | |

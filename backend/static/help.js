@@ -135,6 +135,7 @@ function renderHelp() {
     </div>
     <ul class="bul">
       <li><b>Add to queue</b> puts a track at the end. <b>Play next</b> puts it at the front. The current track is never interrupted.</li>
+      <li><b>Where is the queue?</b> Tap the queue button ${ic("queue", 18)} on the mini-player (it shows how many tracks are waiting) or in Now Playing. If you queue something while nothing is playing, an <b>Up next</b> bar appears at the bottom: tap it to see the queue, or tap ▶ to start playing it.</li>
       <li>Tap a queued track to jump to it. Use the arrows to reorder, ✕ to remove.</li>
       <li>When a track ends, the next queued one starts by itself.</li>
     </ul>
