@@ -15,7 +15,7 @@ Columns:
 | Feature | Pi API | UI mock | UI real | Notes |
 |---|---|---|---|---|
 | Text search (yt-dlp) | ✅ | ✅ | ✅ | Thumbnails load in result rows |
-| Paste video URL → one result | ✅ | ✅ | ⬜ | `youtu.be` form tested on API |
+| Paste video URL → one result | ✅ | ✅ | ✅ | `youtu.be/...?si=` share link resolved, played and showed real artwork |
 | Paste playlist URL → banner | ⬜ | ✅ | ⬜ | Real `expand_playlist` untested |
 | Import playlist as new playlist | ⬜ | ✅ | ⬜ | |
 
@@ -108,7 +108,7 @@ Columns:
 | Search / Favorites / Schedules / Help tabs | – | ✅ | ✅ | |
 | Mini-player and Now Playing screen | – | ✅ | ✅ | |
 | Per-track accent color | – | ✅ | ✅ | |
-| Blurred artwork background in Now Playing | – | ⬜ | ⬜ | Mock tracks have no thumbnails |
+| Blurred artwork background in Now Playing | – | – | ✅ | Real thumbnail shown; YouTube's 4:3 thumbnails include black bars (cosmetic) |
 | Long-press opens menu | – | ✅ | ⬜ | Synthetic pointer events only; **not tried on a real touchscreen** |
 | Right-click opens menu | – | ✅ | ✅ | |
 | Help tab (visual guide) | – | ✅ | ⬜ | Reviewed visually in mock mode |
