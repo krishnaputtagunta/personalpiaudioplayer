@@ -71,7 +71,17 @@ function toast(msg, isErr) {
   el.textContent = msg; el.className = 'show' + (isErr ? ' err' : '');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.className = ''), isErr ? 4000 : 2200);
 }
-async function run(fn) { try { return await fn(); } catch (e) { toast(e.message || String(e), true); } }
+// A "no such ..." error means this page is showing something that was deleted elsewhere (another device): reload the lists.
+async function run(fn) {
+  try { return await fn(); }
+  catch (e) { toast(e.message || String(e), true); if (/no such|unknown/i.test(e.message || "")) refreshLists(); }
+}
+async function refreshLists() {
+  try {
+    await Promise.all([loadFavs(), loadPlaylists(), loadClips(), loadSchedules()]);
+    if (S.tab !== "search" && S.tab !== "help") renderMain();
+  } catch {}
+}
 
 /* ---- state --------------------------------------------------------------------------- */
 const T = {}; // track metadata by id, filled as tracks are rendered
@@ -575,7 +585,9 @@ function playlistMenu(id) {
 }
 async function playPlaylist(p) {
   S.loading = '__pl'; T.__pl = { id: '__pl', title: p.name, channel: 'Playlist' }; update();
-  try { await api('POST', `/playlists/${p.id}/play`); await poll(); } catch (e) { toast(e.message, true); } finally { S.loading = null; refreshAll(); }
+  try { await api('POST', `/playlists/${p.id}/play`); await poll(); }
+  catch (e) { toast(e.message, true); if (/no such/i.test(e.message)) refreshLists(); }
+  finally { S.loading = null; refreshAll(); }
 }
 async function playlistEditor(id) {
   let pl = await run(() => api('GET', `/playlists/${id}`)); if (!pl) return;
@@ -776,6 +788,7 @@ npEl.addEventListener('input', (e) => {
 });
 
 /* ---- boot ---------------------------------------------------------------------------- */
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshLists(); }); // pick up changes made from another device
 if (MOCK) $('#mockBadge').hidden = false;
 (async function init() {
   setTab('search');
