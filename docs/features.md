@@ -80,7 +80,7 @@ Columns:
 | Clip in the queue (shows range, plays as a clip) | ✅ | ✅ | ⬜ | Queue accepts `start`/`end` |
 | Repeat one / queue replays a clip as a clip | ⬜ | ✅ | ⬜ | |
 | Clips in playlists (entries carry start/end; add from a clip's menu; reorder keeps ranges) | ✅ | ✅ | ✅ | Pi API: create, append, reorder, play order (3 clips played in order), save queue + playing clip as playlist, bad range rejected. Real UI: added clips via "Add to playlist…" / "New playlist…" and started the playlist (first clip played, rest queued) |
-| Clips / start offsets in schedules | ⬜ | – | – | Phase 3 (not built) |
+| Clips / start offsets in schedules | ✅ | ✅ | ✅ | See the Schedules table |
 
 ## Playlists
 | Feature | Pi API | UI mock | UI real | Notes |
@@ -106,17 +106,22 @@ Columns:
 ## Schedules
 | Feature | Pi API | UI mock | UI real | Notes |
 |---|---|---|---|---|
-| Create / list / delete | ✅ | ✅ | ⬜ | Validation errors checked on API |
-| Update (edit) a schedule | ⬜ | ✅ | ⬜ | `PUT /schedules/{id}` not hit on the Pi |
-| Enable / disable switch | ⬜ | ✅ | ⬜ | |
-| Item types: search / favorite / playlist | ⬜ | ✅ | ⬜ | |
-| Reorder / remove items | ⬜ | ✅ | ⬜ | |
-| Fires at its time on the chosen days | ⬜ | – | – | |
-| Search items resolved fresh at fire time | ⬜ | – | – | |
-| Switches to its destination before playing | ⬜ | – | – | |
-| Hard stop after the total duration | ⬜ | – | – | |
+| Create / list / delete | ✅ | ✅ | ✅ | Created and deleted through the UI on the Pi; validation errors checked on the API |
+| Update (edit) a schedule | ✅ | ✅ | ⬜ | `PUT` used to switch a test schedule off |
+| Enable / disable switch | ✅ | ✅ | ⬜ | |
+| Item types: search / favorite / clip / playlist | ✅ | ✅ | ✅ | Real: two search items. Favorite/clip = track item. Playlist expansion on the Pi untested (only the "playlist no longer exists" error) |
+| **Item start/end (skip an intro, or play a portion)** | ✅ | ✅ | ✅ | Real: a search item played as clip 0:30–0:33, then the next item started at 0:20 |
+| Playlist items reject start/end (entries carry their own ranges) | ✅ | ✅ | – | |
+| Reorder / edit / remove items | – | ✅ | ⬜ | |
+| Search items resolved fresh at run time | ✅ | – | ✅ | Top result looked up on every run |
+| Fires at its time on the chosen days | ⬜ | – | – | The 15-second tick has never been seen firing |
+| Switches to its destination before playing | ⬜ | – | – | Test schedules used the current output |
+| Hard stop after the total duration | ⬜ | – | – | The firing path is untested; see next row |
+| A manual Stop cancels the pending hard stop (and never kills later playback) | ✅ | – | – | Stopped a schedule, played my own track, it kept playing past the hard-stop time |
 | Busy-player policy (interrupt / skip) | ⬜ | – | – | `PI_PLAYER_SCHEDULE_CONFLICT` |
-| "Run now" | ⬜ | ✅ | ⬜ | |
+| "Run now" | ✅ | ✅ | ✅ | Reports errors (e.g. "nothing to play") instead of failing silently |
+| List: sorted by time, end time, "Next: …", item chips | – | ✅ | ⬜ | Next run uses this device's clock |
+| Editor: presets (Every day / Weekdays / Weekends), duration chips with live end time, output pills, Duplicate | – | ✅ | ⬜ | |
 
 ## Web UI
 | Feature | Pi API | UI mock | UI real | Notes |

@@ -86,7 +86,7 @@ or moves to the next queued item. Add one in the Tags sheet: type the start and 
 track plays, or a quick length like **+30 s**). Clips are listed in **Favorites → Clips**, where you can play
 them, queue them or delete them. Now Playing shows "Clip m:ss–m:ss" with a **Play full track** button and a
 band on the progress bar. A clip always starts from its start; resume positions apply to full tracks only.
-Clips can be added to playlists (clip menu → Add to playlist…, or Save as playlist from the queue). A playlist entry keeps its start and end, so the same track can appear several times with different ranges, and playing the playlist plays each portion in turn. Clips in schedules come later.
+Clips can be added to playlists (clip menu → Add to playlist…, or Save as playlist from the queue). A playlist entry keeps its start and end, so the same track can appear several times with different ranges, and playing the playlist plays each portion in turn. Clips can also be scheduled (see Schedules).
 
 
 
@@ -139,8 +139,23 @@ Each schedule has:
 - **Items, played in order.** Each item is one of:
   - **Search** — a query, searched again every time the schedule runs, playing the top result. This is for
     content that changes daily, such as news or a market update. A channel name in the query gives steadier results.
-  - **Favorite** — one specific saved track.
+  - **Favorite** or **Clip** — one specific saved track, or a portion of one.
   - **Playlist** — all of a playlist's tracks in order.
+
+**Start and end for an item.** A **Search**, **Favorite** or **Clip** item can have an optional **Start** and **End**:
+- Start only skips an intro: "the news, starting at 0:40".
+- Start and End plays just that portion, then moves to the next item.
+- Choosing a **Clip** fills its start and end for you (you can still adjust them).
+- A **Playlist** item doesn't take a start/end: its entries already carry their own clip ranges.
+
+**The schedule list** is sorted by time and shows when it ends ("07:30 to 07:50"), the next run ("Next: Tomorrow 07:30",
+based on this device's clock), the days, duration and output, and chips for the first items. **The editor** has sections
+(When, How long, Play through, Plays in order): quick day presets (Every day / Weekdays / Weekends), duration chips with a
+live end time, output pills with icons, numbered items you can reorder, edit or remove, **Run now**, **Duplicate**
+(creates a switched-off copy) and **Delete**. If **Run now** can't start (output unavailable, nothing found), it says why.
+
+**Stopping.** A schedule stops at its total duration even mid-track, but only if its own tracks are still playing: if you
+pressed Stop, or started something else, the schedule leaves your playback alone.
 
 Use **Run now** inside a schedule to test it immediately. If something is already playing when a schedule starts,
 the schedule takes over (it can be configured to skip instead).

@@ -123,7 +123,7 @@ function renderHelp() {
     <p class="lead">Each schedule plays its <b>items in order</b>. An item can be:</p>
     <ul class="bul">
       <li><b>Search</b> 🔍 — searches YouTube fresh every time and plays the top result. Best for news and daily updates. A specific channel name in the query gives steadier results.</li>
-      <li><b>Favorite</b> ★ — a specific saved track.</li>
+      <li><b>Favorite / Clip</b> ★ — a specific saved track, or just a portion of it. Any search, favorite or clip item can also have a <b>start</b> (skip an intro) and <b>end</b>.</li>
       <li><b>Playlist</b> ☰ — all tracks of a playlist, in order.</li>
     </ul>
     <p class="lead">The <b>duration</b> is the total time for the whole sequence: playback stops exactly then, even mid-track. Use <i>Run now</i> inside a schedule to test it. Turn the switch off to pause a schedule without deleting it.</p>

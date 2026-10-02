@@ -1,6 +1,6 @@
 # Design: clips (portions of a track)
 
-Status: **phases 1 and 2 built and tested** (range tags, play a clip, Clips list, clips in the queue and in playlists). Phase 3 (schedules) not built. Decisions from the user are marked ✔.
+Status: **all three phases built and tested** (range tags, play a clip, Clips list, clips in the queue, playlists and schedules). Decisions from the user are marked ✔.
 
 ## Decisions
 - ✔ **Model:** a tag gets an optional end time. No end = a point bookmark (today); with an end = a **clip**.
