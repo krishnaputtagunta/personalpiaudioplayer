@@ -36,5 +36,14 @@ async def _handle(_: Request, exc: PiPlayerError):
     return JSONResponse({"error": str(exc)}, status_code=exc.status)
 
 
+class RevalidatingStatic(StaticFiles):
+    """Always revalidate (ETag -> 304) so phones pick up a new UI right after a deploy."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 if config.STATIC_DIR.is_dir():
-    app.mount("/", StaticFiles(directory=config.STATIC_DIR, html=True), name="static")
+    app.mount("/", RevalidatingStatic(directory=config.STATIC_DIR, html=True), name="static")
