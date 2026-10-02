@@ -79,7 +79,7 @@ Columns:
 | Resume position not saved/cleared for clips | ⬜ | – | ⬜ | By design; not specifically tested |
 | Clip in the queue (shows range, plays as a clip) | ✅ | ✅ | ⬜ | Queue accepts `start`/`end` |
 | Repeat one / queue replays a clip as a clip | ⬜ | ✅ | ⬜ | |
-| Clips in playlists | ⬜ | – | – | Phase 2 (not built) |
+| Clips in playlists (entries carry start/end; add from a clip's menu; reorder keeps ranges) | ✅ | ✅ | ✅ | Pi API: create, append, reorder, play order (3 clips played in order), save queue + playing clip as playlist, bad range rejected. Real UI: added clips via "Add to playlist…" / "New playlist…" and started the playlist (first clip played, rest queued) |
 | Clips / start offsets in schedules | ⬜ | – | – | Phase 3 (not built) |
 
 ## Playlists

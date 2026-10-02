@@ -86,7 +86,7 @@ or moves to the next queued item. Add one in the Tags sheet: type the start and 
 track plays, or a quick length like **+30 s**). Clips are listed in **Favorites → Clips**, where you can play
 them, queue them or delete them. Now Playing shows "Clip m:ss–m:ss" with a **Play full track** button and a
 band on the progress bar. A clip always starts from its start; resume positions apply to full tracks only.
-Using clips in playlists and schedules comes later.
+Clips can be added to playlists (clip menu → Add to playlist…, or Save as playlist from the queue). A playlist entry keeps its start and end, so the same track can appear several times with different ranges, and playing the playlist plays each portion in turn. Clips in schedules come later.
 
 
 
