@@ -154,7 +154,16 @@
   R('POST', '/schedules', (m, b) => { const s = { ...b, id: st.seq.sch++ }; st.schedules.push(s); return s; });
   R('PUT', '/schedules/(\\d+)', (m, b) => { const i = st.schedules.findIndex((s) => s.id === +m[1]); if (i < 0) fail(404, 'no such schedule'); st.schedules[i] = { ...b, id: +m[1] }; return st.schedules[i]; });
   R('DELETE', '/schedules/(\\d+)', (m) => { st.schedules = st.schedules.filter((s) => s.id !== +m[1]); return { ok: true }; });
-  R('POST', '/schedules/(\\d+)/run', async () => { await sleep(600); startTrack(CATALOG[0]); return nowPlaying(); });
+  R('POST', '/schedules/(\\d+)/run', async (m) => {
+    const s = st.schedules.find((x) => x.id === +m[1]) || fail(404, 'no such schedule');
+    await sleep(600);
+    const first = s.items[0];
+    if (!first) fail(400, 'nothing to play: every item failed or found no result');
+    if (first.type === 'playlist' && !st.playlists.some((p) => String(p.id) === String(first.targetId))) fail(400, 'nothing to play: every item failed or found no result');
+    // a track/search item honors its optional start/end; searches resolve to the first catalog entry here
+    startTrack(first.type === 'track' ? byId(first.targetId) : CATALOG[0], first.start || 0, first.end ?? null);
+    return nowPlaying();
+  });
 
   window.mockApi = async function (method, fullPath, body) {
     const [path, qs] = fullPath.split('?');
