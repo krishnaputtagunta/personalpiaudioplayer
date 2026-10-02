@@ -81,16 +81,29 @@ Tags are bookmarks inside a track: a time plus a short note, like "2:05 – the 
 - Tags belong to the track, so they appear wherever you meet that track.
 
 ### Clips (portions of a track)
-Give a tag an **End** time and it becomes a clip: tapping it plays only from its start to its end, then stops
-or moves to the next queued item. Add one in the Tags sheet: type the start and end (or use **Now** while the
-track plays, or a quick length like **+30 s**). Clips are listed in **Favorites → Clips**, where you can play
-them, queue them or delete them. Now Playing shows "Clip m:ss–m:ss" with a **Play full track** button and a
-band on the progress bar. A clip always starts from its start; resume positions apply to full tracks only.
-Clips can be added to playlists (clip menu → Add to playlist…, or Save as playlist from the queue). A playlist entry keeps its start and end, so the same track can appear several times with different ranges, and playing the playlist plays each portion in turn. Clips can also be scheduled (see Schedules).
+A **clip** is a portion of a track, such as the best 5 minutes of a long podcast. Technically it is a tag with an
+**end** time: no end is a bookmark, with an end it is a clip.
 
+**Make one.** Open the Tags sheet (the bookmark icon in Now Playing, or hold any track and choose **Tags…**; the track
+doesn't have to be playing). Enter a **Start** and an **End** as `m:ss`. While the track plays, **Now** fills the current
+time; **+15 s / +30 s / +1 min / +5 min** set the end from the start. The end must be after the start and not past the end of
+the track. Live streams have no length, so they can't have an end.
 
+**Find and play them.** **Favorites → Clips** lists every clip with its range and length. Tap one to play only that
+portion. When it reaches its end it stops, or the next queued item starts, exactly like a short track finishing.
+Now Playing shows "Clip m:ss–m:ss" with a **Play full track** button (continues the whole track from where you are) and a
+band on the progress bar. A clip's menu (the ⋯ button, or hold it) offers **Play clip, Play next, Add to queue,
+Add to playlist…, Edit tags for this track…, Delete clip**.
 
----
+**Use them elsewhere.**
+- **Queue:** queue rows show the clip range, and **repeat one / repeat queue** replays a clip as a clip.
+- **Playlists:** a playlist entry keeps its start and end, so the same track can appear several times with different
+  ranges, and playing the playlist plays each portion in turn. **Save as playlist** from the queue keeps clip ranges.
+- **Schedules:** add a **Clip** item (its range is filled in), or give a Search/Favorite item a **Start** to skip an
+  intro or an **End** to stop early (see Schedules).
+
+**Good to know.** A clip always starts at its start; resume positions apply to full tracks only. Seeks on YouTube
+streams can land about a second off, so clips aren't frame-exact. The Help tab has a Clips section with pictures.
 
 ## 5. Playlists
 

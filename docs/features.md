@@ -67,21 +67,35 @@ Columns:
 | Tap a tag to play from that point | ⬜ | ✅ | ⬜ | |
 | Tag a favorite without playing it | ⬜ | ✅ | ⬜ | |
 
-## Clips (portions of a track) — phase 1
+## Clips (portions of a track)
+A clip is a tag with an end time. Design: [design-clips.md](design-clips.md).
+
 | Feature | Pi API | UI mock | UI real | Notes |
 |---|---|---|---|---|
+| **Creating** | | | | |
 | Add a tag with an end time (clip) | ✅ | ✅ | ✅ | Rejected when end ≤ start or past the track length |
-| Quick lengths (+15 s / +30 s / +1 min / +5 min) and "Now" buttons | – | ✅ | ✅ | "Now" only appears for the playing track (mock-tested) |
+| Create from the tag sheet without playing the track (typed times) | ✅ | ✅ | ✅ | Opened from the long-press menu on a search result |
+| Quick lengths (+15 s / +30 s / +1 min / +5 min) | – | ✅ | ✅ | |
+| "Now" buttons fill the current time | – | ✅ | ⬜ | Only shown for the track that is playing |
+| Bad input rejected (end before start, non-time text) | ✅ | ✅ | ⬜ | |
+| Existing databases upgrade in place (new columns) | ✅ | – | – | Verified by restarting the service on the Pi's existing DB |
+| **Finding and managing** | | | | |
 | List all clips (`GET /clips`, Favorites → Clips) | ✅ | ✅ | ✅ | |
+| Clip menu: Play clip / Play next / Add to queue / Add to playlist / Edit tags / Delete | – | ✅ | ⬜ | "Add to playlist…" also used on the real page |
+| Delete a clip (its tag) | ✅ | ⬜ | ⬜ | API delete used for cleanup; the menu's Delete button not clicked |
+| Edit a clip's range in place | – | – | – | Not built (add/delete only); see todo |
+| **Playing** | | | | |
 | Play a clip (stops at its end) | ✅ | ✅ | ✅ | mpv `end`; ends like a short track |
 | Clip end moves on to the next queued item | ✅ | ✅ | ⬜ | |
-| Normal play after a clip has no leftover end | ✅ | – | – | |
-| Now Playing: clip note, "Play full track", range chips, scrub bands | – | ✅ | ⬜ | |
-| Resume position not saved/cleared for clips | ⬜ | – | ⬜ | By design; not specifically tested |
-| Clip in the queue (shows range, plays as a clip) | ✅ | ✅ | ⬜ | Queue accepts `start`/`end` |
-| Repeat one / queue replays a clip as a clip | ⬜ | ✅ | ⬜ | |
-| Clips in playlists (entries carry start/end; add from a clip's menu; reorder keeps ranges) | ✅ | ✅ | ✅ | Pi API: create, append, reorder, play order (3 clips played in order), save queue + playing clip as playlist, bad range rejected. Real UI: added clips via "Add to playlist…" / "New playlist…" and started the playlist (first clip played, rest queued) |
-| Clips / start offsets in schedules | ✅ | ✅ | ✅ | See the Schedules table |
+| Normal play afterwards has no leftover end | ✅ | – | – | |
+| Now Playing: "Clip m:ss–m:ss" note, Play full track, range chips, scrub-bar bands | – | ✅ | ⬜ | |
+| Resume position not saved or cleared for clips | ⬜ | – | ⬜ | By design; not specifically tested |
+| **Using clips elsewhere** | | | | |
+| In the queue (shows its range, plays as a clip) | ✅ | ✅ | ⬜ | Queue accepts `start`/`end` |
+| Repeat one / repeat queue replays a clip as a clip | ⬜ | ✅ | ⬜ | |
+| In playlists (entries carry start/end; reorder keeps ranges; save-queue keeps the playing clip) | ✅ | ✅ | ✅ | Three clips played in order on the Pi |
+| In schedules: Clip item (range filled in) and start/end on Search/Favorite items | ✅ | ✅ | ✅ | Real: clip 0:30–0:33, then an item started at 0:20 |
+| Help tab has a Clips section | – | ✅ | ⬜ | |
 
 ## Playlists
 | Feature | Pi API | UI mock | UI real | Notes |
