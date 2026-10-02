@@ -159,6 +159,7 @@ async def set_repeat(body: RepeatIn):
 
 @router.get("/volume")
 async def get_volume():
+    await audio.sync_volume(0)
     return {"level": audio.volume, "muted": audio.muted}
 
 
