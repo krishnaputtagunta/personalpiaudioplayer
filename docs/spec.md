@@ -87,3 +87,5 @@ Optional bearer token via `PI_PLAYER_TOKEN`.
 - Web UI (a design exists from the mobile session, not in this repo).
 - MCP server.
 - Queue persistence across Pi reboot, shuffle, offline cache, multiple profiles, history, combined sinks.
+
+Architecture diagram: [architecture.svg](architecture.svg).

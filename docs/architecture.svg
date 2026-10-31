@@ -1,0 +1,183 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1660 960" width="1660" height="960" font-family="DM Sans, Segoe UI, Arial, sans-serif" role="img" aria-label="Pi Player architecture: clients talk to a FastAPI backend on a Raspberry Pi, which drives mpv, PipeWire, Bluetooth and HDMI-CEC to play YouTube audio on speakers">
+  <defs>
+    <marker id="av" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#A78BFA"/></marker>
+    <marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6EE7B7"/></marker>
+    <marker id="aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#FBBF24"/></marker>
+  </defs>
+
+  <rect width="1660" height="960" rx="24" fill="#0E0D14"/>
+  <text x="40" y="56" font-size="32" font-weight="700" fill="#F3F1F8">Pi Player architecture</text>
+  <text x="40" y="86" font-size="18" fill="#B3AEC6">What runs where, and how audio gets from YouTube to your speaker</text>
+
+  <!-- Raspberry Pi container -->
+  <rect x="300" y="105" width="930" height="800" rx="22" fill="#12101B" stroke="#4A4470" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="322" y="138" font-size="16" font-weight="700" letter-spacing="2" fill="#8F8AA6">RASPBERRY PI · KPPI1</text>
+
+  <!-- column headings -->
+  <g font-size="15" font-weight="700" letter-spacing="1" fill="#8F8AA6">
+    <text x="40" y="172">CLIENTS</text>
+    <text x="330" y="172">HTTP LAYER</text>
+    <text x="620" y="172">BACKEND CORE (FASTAPI)</text>
+    <text x="940" y="172">ENGINES AND SERVICES</text>
+    <text x="1340" y="172">OUTSIDE THE PI</text>
+  </g>
+
+  <!-- ===== ARROWS (drawn first so boxes sit on top) ===== -->
+  <g fill="none" stroke-width="3" stroke-linejoin="round">
+    <!-- clients to API -->
+    <path d="M260 250H330" stroke="#A78BFA" marker-end="url(#av)"/>
+    <path d="M260 400H295V290H330" stroke="#A78BFA" stroke-dasharray="7 6" marker-end="url(#av)"/>
+    <!-- API to player -->
+    <path d="M570 245H620" stroke="#A78BFA" marker-end="url(#av)"/>
+    <!-- scheduler to player -->
+    <path d="M750 320V302" stroke="#A78BFA" marker-end="url(#av)"/>
+    <!-- player to yt-dlp -->
+    <path d="M880 230H940" stroke="#A78BFA" marker-end="url(#av)"/>
+    <!-- yt-dlp to YouTube -->
+    <path d="M1180 230H1340" stroke="#FBBF24" marker-end="url(#aa)"/>
+    <!-- player to mpv -->
+    <path d="M880 270H910V455H940" stroke="#A78BFA" marker-end="url(#av)"/>
+    <!-- mpv reads audio from the proxy, proxy fetches YouTube -->
+    <path d="M1060 400V382" stroke="#6EE7B7" marker-end="url(#am)"/>
+    <path d="M1180 335H1340" stroke="#FBBF24" marker-end="url(#aa)"/>
+    <!-- mpv to PipeWire -->
+    <path d="M1060 510V530" stroke="#6EE7B7" marker-end="url(#am)"/>
+    <!-- audio manager to PipeWire, BlueZ, cec -->
+    <path d="M880 485H910V565H940" stroke="#A78BFA" marker-end="url(#av)"/>
+    <path d="M880 505H898V655H940" stroke="#A78BFA" marker-end="url(#av)"/>
+    <path d="M880 525H886V745H940" stroke="#A78BFA" marker-end="url(#av)"/>
+    <!-- outputs -->
+    <path d="M1180 565H1340" stroke="#6EE7B7" marker-end="url(#am)"/>
+    <path d="M1180 655H1340" stroke="#6EE7B7" marker-end="url(#am)"/>
+    <path d="M1180 745H1340" stroke="#A78BFA" marker-end="url(#av)"/>
+    <!-- SQLite to core -->
+    <path d="M750 780V548" stroke="#A78BFA" marker-start="url(#av)" marker-end="url(#av)"/>
+    <!-- deploy -->
+    <path d="M260 690H330" stroke="#A78BFA" marker-end="url(#av)"/>
+  </g>
+
+  <!-- arrow labels -->
+  <g font-size="13" fill="#C9C4DC">
+    <text x="276" y="240" text-anchor="middle">HTTP</text>
+    <text x="1260" y="222" text-anchor="middle" fill="#FBBF24">search + stream URL</text>
+    <text x="1260" y="327" text-anchor="middle" fill="#FBBF24">8 MiB chunks</text>
+    <text x="1260" y="557" text-anchor="middle" fill="#6EE7B7">analog / USB</text>
+    <text x="1260" y="647" text-anchor="middle" fill="#6EE7B7">A2DP</text>
+    <text x="1260" y="737" text-anchor="middle">wake + input</text>
+    <text x="758" y="700">reads and writes</text>
+    <text x="294" y="682" text-anchor="middle">git push</text>
+    <text x="1070" y="395" fill="#6EE7B7">audio bytes</text>
+    <text x="1070" y="524" fill="#6EE7B7">PCM</text>
+  </g>
+
+  <!-- ===== CLIENTS ===== -->
+  <g>
+    <rect x="40" y="190" width="220" height="130" rx="16" fill="#1D1A29" stroke="#A78BFA" stroke-width="2"/>
+    <text x="58" y="222" font-size="20" font-weight="700" fill="#F3F1F8">Web UI</text>
+    <g font-size="14" fill="#B3AEC6"><text x="58" y="248">phone or computer browser</text><text x="58" y="270">HTML + CSS + JS, no build</text><text x="58" y="292">demo mode: ?mock=1</text></g>
+
+    <rect x="40" y="350" width="220" height="100" rx="16" fill="#1D1A29" stroke="#A78BFA" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="58" y="382" font-size="20" font-weight="700" fill="#F3F1F8">MCP server</text>
+    <g font-size="14" fill="#B3AEC6"><text x="58" y="408">planned: lets Claude</text><text x="58" y="430">search, play and schedule</text></g>
+
+    <rect x="40" y="640" width="220" height="100" rx="16" fill="#1D1A29" stroke="#A78BFA" stroke-width="2"/>
+    <text x="58" y="672" font-size="20" font-weight="700" fill="#F3F1F8">Developer</text>
+    <g font-size="14" fill="#B3AEC6"><text x="58" y="698">edits code on Windows</text><text x="58" y="720">git push pi main</text></g>
+  </g>
+
+  <!-- ===== HTTP LAYER ===== -->
+  <g>
+    <rect x="330" y="190" width="240" height="140" rx="16" fill="#1D1A29" stroke="#A78BFA" stroke-width="2"/>
+    <text x="348" y="222" font-size="20" font-weight="700" fill="#F3F1F8">REST API  /api</text>
+    <g font-size="14" fill="#B3AEC6"><text x="348" y="248">search · play · pause · seek</text><text x="348" y="270">queue · volume · outputs</text><text x="348" y="292">favorites · tags · clips</text><text x="348" y="314">playlists · schedules</text></g>
+
+    <rect x="330" y="350" width="240" height="70" rx="16" fill="#1D1A29" stroke="#4A4470" stroke-width="2"/>
+    <text x="348" y="381" font-size="18" font-weight="700" fill="#F3F1F8">Web page files</text>
+    <text x="348" y="403" font-size="14" fill="#B3AEC6">served by the backend</text>
+
+    <rect x="330" y="440" width="240" height="70" rx="16" fill="#1D1A29" stroke="#4A4470" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="348" y="471" font-size="18" font-weight="700" fill="#F3F1F8">Access token</text>
+    <text x="348" y="493" font-size="14" fill="#B3AEC6">optional (PI_PLAYER_TOKEN)</text>
+
+    <rect x="330" y="640" width="240" height="100" rx="16" fill="#1D1A29" stroke="#4A4470" stroke-width="2"/>
+    <text x="348" y="672" font-size="18" font-weight="700" fill="#F3F1F8">Deployed code</text>
+    <g font-size="14" fill="#B3AEC6"><text x="348" y="698">~/projects/pidev</text><text x="348" y="720">updated by a git hook</text></g>
+  </g>
+
+  <!-- ===== BACKEND CORE ===== -->
+  <g>
+    <rect x="620" y="190" width="260" height="112" rx="16" fill="#1D1A29" stroke="#A78BFA" stroke-width="2"/>
+    <text x="638" y="222" font-size="20" font-weight="700" fill="#F3F1F8">Player</text>
+    <g font-size="14" fill="#B3AEC6"><text x="638" y="248">current track · queue</text><text x="638" y="270">repeat · sleep timer · clips</text><text x="638" y="292">saves resume positions</text></g>
+
+    <rect x="620" y="320" width="260" height="90" rx="16" fill="#1D1A29" stroke="#A78BFA" stroke-width="2"/>
+    <text x="638" y="352" font-size="20" font-weight="700" fill="#F3F1F8">Scheduler</text>
+    <g font-size="14" fill="#B3AEC6"><text x="638" y="378">checks every 15 s</text><text x="638" y="400">sets output and volume</text></g>
+
+    <rect x="620" y="430" width="260" height="110" rx="16" fill="#1D1A29" stroke="#A78BFA" stroke-width="2"/>
+    <text x="638" y="462" font-size="20" font-weight="700" fill="#F3F1F8">Audio manager</text>
+    <g font-size="14" fill="#B3AEC6"><text x="638" y="488">outputs · volume · mute</text><text x="638" y="510">connects Bluetooth</text><text x="638" y="532">wakes the TV</text></g>
+
+    <rect x="620" y="780" width="260" height="90" rx="16" fill="#1D1A29" stroke="#A78BFA" stroke-width="2"/>
+    <text x="638" y="812" font-size="20" font-weight="700" fill="#F3F1F8">SQLite  player.db</text>
+    <g font-size="14" fill="#B3AEC6"><text x="638" y="838">favorites · tags · clips</text><text x="638" y="860">playlists · schedules</text></g>
+  </g>
+
+  <!-- ===== ENGINES AND SERVICES ===== -->
+  <g>
+    <rect x="940" y="190" width="240" height="80" rx="16" fill="#1D1A29" stroke="#6EE7B7" stroke-width="2"/>
+    <text x="958" y="222" font-size="20" font-weight="700" fill="#F3F1F8">yt-dlp</text>
+    <text x="958" y="248" font-size="14" fill="#B3AEC6">search + stream address</text>
+
+    <rect x="940" y="290" width="240" height="90" rx="16" fill="#1D1A29" stroke="#A78BFA" stroke-width="2"/>
+    <text x="958" y="320" font-size="18" font-weight="700" fill="#F3F1F8">Stream proxy  /_stream</text>
+    <g font-size="14" fill="#B3AEC6"><text x="958" y="345">local only, 8 MiB chunks</text><text x="958" y="365">stops YouTube throttling</text></g>
+
+    <rect x="940" y="400" width="240" height="110" rx="16" fill="#1D1A29" stroke="#6EE7B7" stroke-width="2"/>
+    <text x="958" y="432" font-size="20" font-weight="700" fill="#F3F1F8">mpv</text>
+    <g font-size="14" fill="#B3AEC6"><text x="958" y="458">the audio player</text><text x="958" y="480">JSON socket /tmp/mpvsocket</text><text x="958" y="498">seek · pause · stop at a time</text></g>
+
+    <rect x="940" y="530" width="240" height="70" rx="16" fill="#1D1A29" stroke="#6EE7B7" stroke-width="2"/>
+    <text x="958" y="562" font-size="18" font-weight="700" fill="#F3F1F8">PipeWire  (pactl)</text>
+    <text x="958" y="584" font-size="14" fill="#B3AEC6">sound server and volume</text>
+
+    <rect x="940" y="620" width="240" height="70" rx="16" fill="#1D1A29" stroke="#6EE7B7" stroke-width="2"/>
+    <text x="958" y="652" font-size="18" font-weight="700" fill="#F3F1F8">BlueZ  (bluetoothctl)</text>
+    <text x="958" y="674" font-size="14" fill="#B3AEC6">pairs and connects speakers</text>
+
+    <rect x="940" y="710" width="240" height="70" rx="16" fill="#1D1A29" stroke="#6EE7B7" stroke-width="2"/>
+    <text x="958" y="742" font-size="18" font-weight="700" fill="#F3F1F8">cec-client</text>
+    <text x="958" y="764" font-size="14" fill="#B3AEC6">HDMI-CEC: wake the TV</text>
+
+    <rect x="940" y="800" width="240" height="70" rx="16" fill="#1D1A29" stroke="#4A4470" stroke-width="2"/>
+    <text x="958" y="832" font-size="18" font-weight="700" fill="#F3F1F8">speakers.json</text>
+    <text x="958" y="854" font-size="14" fill="#B3AEC6">names each output</text>
+  </g>
+
+  <!-- ===== OUTSIDE THE PI ===== -->
+  <g>
+    <rect x="1340" y="190" width="280" height="200" rx="16" fill="#1D1A29" stroke="#FBBF24" stroke-width="2"/>
+    <text x="1358" y="222" font-size="20" font-weight="700" fill="#F3F1F8">YouTube</text>
+    <g font-size="14" fill="#B3AEC6"><text x="1358" y="248">search results</text><text x="1358" y="270">audio streams (googlevideo)</text><text x="1358" y="300">single requests over ~10 MiB</text><text x="1358" y="320">are throttled, so audio is</text><text x="1358" y="340">fetched in 8 MiB pieces</text></g>
+
+    <rect x="1340" y="530" width="280" height="70" rx="16" fill="#1D1A29" stroke="#6EE7B7" stroke-width="2"/>
+    <text x="1358" y="562" font-size="18" font-weight="700" fill="#F3F1F8">Wired speaker</text>
+    <text x="1358" y="584" font-size="14" fill="#B3AEC6">3.5 mm jack or USB sound card</text>
+
+    <rect x="1340" y="620" width="280" height="70" rx="16" fill="#1D1A29" stroke="#6EE7B7" stroke-width="2"/>
+    <text x="1358" y="652" font-size="18" font-weight="700" fill="#F3F1F8">Bluetooth speaker</text>
+    <text x="1358" y="674" font-size="14" fill="#B3AEC6">one output at a time</text>
+
+    <rect x="1340" y="710" width="280" height="70" rx="16" fill="#1D1A29" stroke="#A78BFA" stroke-width="2"/>
+    <text x="1358" y="742" font-size="18" font-weight="700" fill="#F3F1F8">HDMI TV</text>
+    <text x="1358" y="764" font-size="14" fill="#B3AEC6">audio over HDMI, wake over CEC</text>
+  </g>
+
+  <!-- ===== LEGEND ===== -->
+  <g font-size="15" fill="#C9C4DC">
+    <path d="M40 930H90" stroke="#A78BFA" stroke-width="3" marker-end="url(#av)" fill="none"/><text x="104" y="935">requests and commands</text>
+    <path d="M360 930H410" stroke="#6EE7B7" stroke-width="3" marker-end="url(#am)" fill="none"/><text x="424" y="935">audio</text>
+    <path d="M520 930H570" stroke="#FBBF24" stroke-width="3" marker-end="url(#aa)" fill="none"/><text x="584" y="935">YouTube traffic</text>
+    <path d="M790 930H840" stroke="#A78BFA" stroke-width="3" stroke-dasharray="7 6" marker-end="url(#av)" fill="none"/><text x="854" y="935">planned or optional</text>
+  </g>
+</svg>
