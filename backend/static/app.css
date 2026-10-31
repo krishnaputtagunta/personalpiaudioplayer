@@ -253,3 +253,6 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bord
 #mini .art.qart { display: grid; place-items: center; color: var(--accent); }
 #mini .iconbtn { position: relative; }
 #mini .badge { top: 4px; right: 2px; }
+
+/* schedule volume */
+.svn { min-width: 56px; text-align: right; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }

@@ -160,6 +160,7 @@
     const first = s.items[0];
     if (!first) fail(400, 'nothing to play: every item failed or found no result');
     if (first.type === 'playlist' && !st.playlists.some((p) => String(p.id) === String(first.targetId))) fail(400, 'nothing to play: every item failed or found no result');
+    if (s.volume != null) { st.volume = s.volume; st.muted = false; } // a schedule's target volume is applied first
     // a track/search item honors its optional start/end; searches resolve to the first catalog entry here
     startTrack(first.type === 'track' ? byId(first.targetId) : CATALOG[0], first.start || 0, first.end ?? null);
     return nowPlaying();

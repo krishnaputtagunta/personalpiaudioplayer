@@ -232,7 +232,7 @@ function schedRow(s) {
   return `<div class="sched${s.enabled ? '' : ' off'}" data-sch="${s.id}">
     <div class="timecol"><div class="time">${esc(s.time)}</div><div class="until">to ${esc(endTime(s.time, s.duration_min))}</div></div>
     <div class="meta"><div class="ttl">${esc(s.name || 'Schedule')}</div>
-      <div class="s">${daysLabel(s.days)} · ${s.duration_min} min${destName(s.destination_id) ? ' · ' + esc(destName(s.destination_id)) : ''}</div>
+      <div class="s">${daysLabel(s.days)} · ${s.duration_min} min${s.volume != null ? " · vol " + s.volume + "%" : ""}${destName(s.destination_id) ? ' · ' + esc(destName(s.destination_id)) : ''}</div>
       <div class="s nxt">${esc(nextRunText(s))}</div>
       <div class="ichips">${chips}</div></div>
     <button class="switch${s.enabled ? ' on' : ''}" data-a="schtoggle" data-sch="${s.id}" role="switch" aria-checked="${s.enabled}" aria-label="Enabled"></button></div>`;
@@ -654,7 +654,7 @@ const parseOpt = (s) => (String(s || '').trim() ? parseTime(s) : null); // empty
 function scheduleSheet(existing, duplicate) {
   const src = existing || duplicate;
   const draft = src ? JSON.parse(JSON.stringify(src))
-    : { name: '', enabled: true, time: '07:00', days: [...WEEKDAYS], duration_min: 30, destination_id: null, items: [] };
+    : { name: '', enabled: true, time: '07:00', days: [...WEEKDAYS], duration_min: 30, destination_id: null, volume: null, items: [] };
   if (duplicate) { delete draft.id; draft.name = (draft.name || 'Schedule') + ' (copy)'; draft.enabled = false; }
   let adding = null; // the item editor: { index (null = new), type, query, targetId, start, end }
 
@@ -683,6 +683,17 @@ function scheduleSheet(existing, duplicate) {
         </div>
       </div>
 
+      <div class="schsec"><h4>Volume</h4>
+        <div class="pills">
+          <button class="pill${draft.volume == null ? ' on' : ''}" data-volmode="keep">Keep current</button>
+          <button class="pill${draft.volume != null ? ' on' : ''}" data-volmode="set">Set a level</button>
+        </div>
+        ${draft.volume != null ? `<div class="volrow" style="margin-top:14px"><input type="range" id="sv" min="0" max="100" value="${draft.volume}" aria-label="Schedule volume"><span class="svn" id="svn">${draft.volume}%</span></div>
+          <div class="chipsrow">${[10, 25, 40, 60, 80].map((v) => `<button class="hchip${draft.volume === v ? ' on' : ''}" data-volpreset="${v}">${v}%</button>`).join('')}</div>
+          <div class="sub" style="margin:0">Set before the first track plays (and unmuted). It returns to the earlier level when the schedule's time is up, unless you changed it meanwhile.</div>`
+          : '<div class="sub" style="margin:8px 0 0">Plays at whatever volume the Pi is at.</div>'}
+      </div>
+
       <div class="schsec"><h4>Plays in order</h4>
         ${draft.items.length ? draft.items.map((it, i) => `<div class="itemcard"><span class="itemnum">${i + 1}</span>
           <div class="meta">${esc(itemLabel(it))}<small>${esc(itemSub(it))}</small></div>
@@ -707,6 +718,10 @@ function scheduleSheet(existing, duplicate) {
     delegate(sh, '[data-day]', (b) => { sync(); const d = +b.dataset.day; draft.days = draft.days.includes(d) ? draft.days.filter((x) => x !== d) : [...draft.days, d]; draw(); });
     delegate(sh, '[data-dur]', (b) => { sync(); draft.duration_min = +b.dataset.dur; draw(); });
     delegate(sh, '[data-dest]', (b) => { sync(); draft.destination_id = b.dataset.dest || null; draw(); });
+    delegate(sh, '[data-volmode]', (b) => { sync(); draft.volume = b.dataset.volmode === 'keep' ? null : (draft.volume ?? 30); draw(); });
+    delegate(sh, '[data-volpreset]', (b) => { sync(); draft.volume = +b.dataset.volpreset; draw(); });
+    const sv = $('#sv', sh);
+    if (sv) sv.addEventListener('input', () => { draft.volume = +sv.value; $('#svn', sh).textContent = sv.value + '%'; });
     delegate(sh, '[data-mv]', (b) => { sync(); const a = +b.dataset.mv, to = +b.dataset.to; draft.items.splice(to, 0, draft.items.splice(a, 1)[0]); draw(); });
     delegate(sh, '[data-rm]', (b) => { sync(); draft.items.splice(+b.dataset.rm, 1); adding = null; draw(); });
     delegate(sh, '[data-edit]', (b) => {
@@ -723,7 +738,7 @@ function scheduleSheet(existing, duplicate) {
       if (!draft.days.length) throw new Error('Pick at least one day');
       if (draft.duration_min < 1) throw new Error('Enter how many minutes it should run');
       if (!draft.items.length) throw new Error('Add at least one item to play');
-      const body = { name: draft.name.trim(), enabled: draft.enabled, time: draft.time, days: draft.days, duration_min: draft.duration_min, destination_id: draft.destination_id, items: draft.items };
+      const body = { name: draft.name.trim(), enabled: draft.enabled, time: draft.time, days: draft.days, duration_min: draft.duration_min, destination_id: draft.destination_id, volume: draft.volume ?? null, items: draft.items };
       if (existing) await api('PUT', `/schedules/${existing.id}`, body); else await api('POST', '/schedules', body);
       await loadSchedules(); closeSheet(); mainSig = ''; renderMain(); toast('Schedule saved');
     });
