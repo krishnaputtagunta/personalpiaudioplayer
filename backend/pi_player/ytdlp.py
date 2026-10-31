@@ -31,7 +31,7 @@ def to_track(d: dict) -> dict:
 async def _run(*args: str, timeout: float = 45) -> str:
     try:
         proc = await asyncio.create_subprocess_exec(
-            config.YTDLP, "--no-warnings", *args,
+            config.YTDLP, "--no-warnings", *config.YTDLP_ARGS, *args,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )
     except FileNotFoundError:
@@ -74,12 +74,12 @@ async def search(query: str, limit: int = 10) -> list[dict]:
 
 
 async def video_info(video_id: str) -> dict:
-    meta, _ = await resolve_stream(video_id)
+    meta, _, _ = await resolve_stream(video_id)
     return meta
 
 
-async def resolve_stream(video_id: str) -> tuple[dict, str]:
-    """Return (track metadata, direct audio stream URL). The URL expires, so never store it."""
+async def resolve_stream(video_id: str) -> tuple[dict, str, dict]:
+    """Return (track metadata, direct audio stream URL, stream info). The URL expires, so never store it."""
     out = await _run(
         "-j", "--no-playlist", "-f", "bestaudio/best",
         f"https://www.youtube.com/watch?v={video_id}",
@@ -87,7 +87,8 @@ async def resolve_stream(video_id: str) -> tuple[dict, str]:
     d = json.loads(out)
     if not d.get("url"):
         raise YtdlpError("no playable stream found")
-    return to_track(d), d["url"]
+    info = {"protocol": d.get("protocol") or "", "live": bool(d.get("is_live")), "headers": d.get("http_headers") or {}}
+    return to_track(d), d["url"], info
 
 
 async def expand_playlist(url: str, limit: int = 200) -> tuple[str, list[dict]]:

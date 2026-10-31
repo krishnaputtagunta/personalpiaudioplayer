@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import config, services
 from .api import router
+from .streamproxy import router as stream_router
 from .errors import PiPlayerError
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -29,6 +30,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Pi Player", lifespan=lifespan)
 app.include_router(router, prefix="/api")
+app.include_router(stream_router)  # local-only chunking proxy for mpv; outside /api, so no token is needed
 
 
 @app.exception_handler(PiPlayerError)

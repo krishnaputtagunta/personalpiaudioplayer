@@ -6,7 +6,7 @@ import logging
 import time
 from typing import Literal
 
-from . import ytdlp
+from . import streamproxy, ytdlp
 from .audio import Audio
 from .db import Database
 from .errors import BadRequest, MpvError, NotFound, PlayerError
@@ -56,7 +56,10 @@ class Player:
             return await self._play_locked(track_id, start, end)
 
     async def _play_locked(self, track_id: str, start: float, end: float | None) -> dict:
-        meta, url = await ytdlp.resolve_stream(track_id)
+        meta, url, info = await ytdlp.resolve_stream(track_id)
+        if info["protocol"] in ("https", "http") and not info["live"]:
+            # Read it through the local chunking proxy so YouTube doesn't throttle long files (see streamproxy.py).
+            url = await streamproxy.register(url, info["headers"]) or url
         self.db.upsert_track(meta)
         if end is not None and end <= start:
             raise BadRequest("clip end must be after its start")
