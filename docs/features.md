@@ -33,7 +33,7 @@ Columns:
 | Auto-advance when a track ends naturally | ✅ | ✅ | ⬜ | Verified on the Pi through clip ends (mpv `eof`): the queued item started by itself. A full-length track end is still untested |
 | Play from a start offset (`start=`) | ✅ | ✅ | ✅ | Via favorite Resume |
 | Long videos play without stalling (chunking proxy: YouTube throttles single requests over ~10 MiB) | ✅ | – | ⬜ | Real Pi: 3-hour video started at 25:00 advanced 1.0× for 30 s; a 25 MB read takes 1.7 s through the proxy vs 0.01 MB/s direct. Fixes the "plays, stops, plays" on long videos |
-| yt-dlp uses its JavaScript runtime (Deno in the venv) | ✅ | – | – | Node 20 on the Pi is "unsupported" by current yt-dlp; `pip install deno` + `--js-runtimes` fixes the warning. First play is a few seconds slower (about 8 s observed) |
+| yt-dlp starts a play in ~4 s (no JavaScript runtime) | ✅ | – | ⬜ | Deno was removed: it added ~5 s per play and the chunking proxy alone fixes long videos. yt-dlp warns "some formats may be missing" without a JS runtime; re-enable by `pip install deno` + `PI_PLAYER_YTDLP_ARGS` if YouTube starts requiring it |
 
 ## Volume, repeat, sleep
 | Feature | Pi API | UI mock | UI real | Notes |
