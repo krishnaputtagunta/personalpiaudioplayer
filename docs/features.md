@@ -32,6 +32,8 @@ Columns:
 | Now-playing state (title, position, duration) | ✅ | ✅ | ✅ | |
 | Auto-advance when a track ends naturally | ✅ | ✅ | ⬜ | Verified on the Pi through clip ends (mpv `eof`): the queued item started by itself. A full-length track end is still untested |
 | Play from a start offset (`start=`) | ✅ | ✅ | ✅ | Via favorite Resume |
+| Long videos play without stalling (chunking proxy: YouTube throttles single requests over ~10 MiB) | ✅ | – | ⬜ | Real Pi: 3-hour video started at 25:00 advanced 1.0× for 30 s; a 25 MB read takes 1.7 s through the proxy vs 0.01 MB/s direct. Fixes the "plays, stops, plays" on long videos |
+| yt-dlp uses its JavaScript runtime (Deno in the venv) | ✅ | – | – | Node 20 on the Pi is "unsupported" by current yt-dlp; `pip install deno` + `--js-runtimes` fixes the warning. First play is a few seconds slower (about 8 s observed) |
 
 ## Volume, repeat, sleep
 | Feature | Pi API | UI mock | UI real | Notes |
@@ -167,3 +169,8 @@ A clip is a tag with an end time. Design: [design-clips.md](design-clips.md).
 
 ## Known intermittent issue
 - First UI play of a track once stayed "Loading…" for ~25 s and ended idle with no sound (not reproduced in 3 later tries, 3–4 s each). Suspect: first playback after the Bluetooth sink was idle/suspended. The user service logs are not persisted (`journalctl --user` has no entries), so there is no error trail yet.
+
+## Fixed: long videos stuttering ("plays, stops, plays")
+- Cause: YouTube throttles any single request for more than ~10 MiB to ~10 KB/s, and mpv requested the whole file at once, so long videos (hours) played ~10 minutes and then starved. Not Bluetooth, not Wi-Fi.
+- Fix: a local chunking proxy (`backend/pi_player/streamproxy.py`) so mpv reads from the Pi and the Pi fetches YouTube in 8 MiB chunks. Check any time with `backend/scripts/stream_check.py` (no audio).
+- Still open: Bluetooth speaker sometimes ignores AVDTP "Suspend" (log: "No reply to Suspend request"); the Pi has recorded under-voltage and throttling (`vcgencmd get_throttled` = 0xe0000) and runs warm (~73 °C); `wlan0` is down (Ethernet in use).
