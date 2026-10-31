@@ -120,6 +120,7 @@ class ScheduleIn(BaseModel):
     time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     days: list[int] = Field(min_length=1)  # 0 = Monday ... 6 = Sunday
     duration_min: int = Field(gt=0, le=1440)
+    volume: int | None = Field(default=None, ge=0, le=100)  # None = leave the volume as it is
     destination_id: str | None = None
     items: list[ScheduleItem] = Field(min_length=1)
 

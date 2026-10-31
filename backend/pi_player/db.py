@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS playlist_items (
 CREATE TABLE IF NOT EXISTS schedules (
     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL DEFAULT '',
     enabled INTEGER NOT NULL DEFAULT 1, time TEXT NOT NULL, days TEXT NOT NULL,
-    duration_min INTEGER NOT NULL, destination_id TEXT, items TEXT NOT NULL
+    duration_min INTEGER NOT NULL, destination_id TEXT, items TEXT NOT NULL, volume INTEGER
 );
 """
 
@@ -52,6 +52,10 @@ class Database:
         # Older databases predate clips: add the column if the tags table lacks it.
         if "end_position" not in {r["name"] for r in self.conn.execute("PRAGMA table_info(tags)")}:
             self.conn.execute("ALTER TABLE tags ADD COLUMN end_position REAL")
+            self.conn.commit()
+        # ...and schedules can set a target volume.
+        if "volume" not in {r["name"] for r in self.conn.execute("PRAGMA table_info(schedules)")}:
+            self.conn.execute("ALTER TABLE schedules ADD COLUMN volume INTEGER")
             self.conn.commit()
         # ...and playlist entries can carry a clip range too.
         item_cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(playlist_items)")}
@@ -206,16 +210,16 @@ class Database:
 
     def save_schedule(self, s: dict, schedule_id: int | None = None) -> dict:
         vals = (s["name"], int(s["enabled"]), s["time"], json.dumps(sorted(set(s["days"]))),
-                s["duration_min"], s.get("destination_id"), json.dumps(s["items"]))
+                s["duration_min"], s.get("destination_id"), json.dumps(s["items"]), s.get("volume"))
         if schedule_id is None:
             cur = self._exec(
-                "INSERT INTO schedules(name, enabled, time, days, duration_min, destination_id, items) "
-                "VALUES(?,?,?,?,?,?,?)", vals)
+                "INSERT INTO schedules(name, enabled, time, days, duration_min, destination_id, items, volume) "
+                "VALUES(?,?,?,?,?,?,?,?)", vals)
             schedule_id = cur.lastrowid
         else:
             self._exec(
                 "UPDATE schedules SET name=?, enabled=?, time=?, days=?, duration_min=?, "
-                "destination_id=?, items=? WHERE id=?", vals + (schedule_id,))
+                "destination_id=?, items=?, volume=? WHERE id=?", vals + (schedule_id,))
         return self.get_schedule(schedule_id)
 
     def delete_schedule(self, schedule_id: int) -> bool:

@@ -19,6 +19,8 @@ class Scheduler:
         self.db, self.player, self.audio = db, player, audio
         self._fired: set[tuple[int, str, str]] = set()
         self._stop_task: asyncio.Task | None = None
+        # (volume to go back to, level the schedule set) while a schedule's target volume is in effect
+        self._restore: tuple[int, int] | None = None
 
     async def loop(self) -> None:
         while True:
@@ -53,15 +55,18 @@ class Scheduler:
         try:
             if s.get("destination_id"):
                 await self.audio.select(s["destination_id"])
+            await self._apply_volume(s.get("volume"))
             tracks = await self._resolve(s["items"])
             if not tracks:
                 log.warning("schedule %s resolved to no tracks", s["id"])
+                await self._restore_volume()
                 if raise_errors:
                     raise BadRequest("nothing to play: every item failed or found no result")
                 return
             await self.player.play_tracks(tracks)
         except PiPlayerError as e:
             log.error("schedule %s failed: %s", s["id"], e)
+            await self._restore_volume()
             if raise_errors:
                 raise
             return
@@ -106,17 +111,54 @@ class Scheduler:
 
     async def _hard_stop(self, seconds: float, track_ids: set[str]) -> None:
         await asyncio.sleep(seconds)
-        # If the user has since started something else, leave it alone.
+        # If the user has since started something else, leave it alone (and its volume).
         cur = self.player.current
         if cur and cur["id"] in track_ids:
             log.info("schedule duration elapsed, stopping")
             self.player.queue.clear()
             await self.player.stop()
+            await self._restore_volume()
+        elif cur is None:
+            log.info("schedule duration elapsed; it had already finished")
+            await self._restore_volume()
         else:
             log.info("schedule duration elapsed; something else is playing, leaving it")
+            self._restore = None
 
     def cancel(self) -> None:
         """Forget the pending hard stop (a manual Stop or a new run ends the schedule's hold on playback)."""
         if self._stop_task:
             self._stop_task.cancel()
             self._stop_task = None
+
+    async def stop_run(self) -> None:
+        """A manual Stop ends the schedule's run: forget its hard stop and give the volume back."""
+        self.cancel()
+        await self._restore_volume()
+
+    async def _apply_volume(self, level: int | None) -> None:
+        """Set the schedule's target volume (unmuting if needed) before anything plays."""
+        if level is None:
+            return
+        await self.audio.refresh_volume()
+        # If an earlier schedule's volume is still in effect, keep its saved original, not its level.
+        prev = self._restore[0] if self._restore else self.audio.volume
+        if self.audio.muted:
+            await self.audio.set_mute(False)
+        await self.audio.set_volume(level)
+        self._restore = (prev, level)
+        log.info("schedule volume %s%% (will return to %s%%)", level, prev)
+
+    async def _restore_volume(self) -> None:
+        """Go back to the volume from before the schedule, unless someone changed it in the meantime."""
+        if not self._restore:
+            return
+        prev, level = self._restore
+        self._restore = None
+        try:
+            await self.audio.refresh_volume()
+            if self.audio.volume == level:
+                await self.audio.set_volume(prev)
+                log.info("schedule finished; volume back to %s%%", prev)
+        except PiPlayerError as e:
+            log.warning("could not restore the volume: %s", e)

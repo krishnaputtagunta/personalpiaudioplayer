@@ -78,7 +78,7 @@ async def resume():
 
 @router.post("/stop")
 async def stop():
-    scheduler.cancel()  # a manual Stop also ends any schedule's pending hard stop
+    await scheduler.stop_run()  # a manual Stop also ends any schedule's pending hard stop and volume
     await player.stop()
     return await player.now_playing()
 
