@@ -24,6 +24,8 @@ scripts/smoke_test.sh
 ```bash
 sudo apt install python3-venv mpv ffmpeg bluez pulseaudio pulseaudio-module-bluetooth cec-utils
 # (on current Raspberry Pi OS, PipeWire + pipewire-pulse also works; `pactl` is what matters)
+# requirements.txt also installs Deno into the venv: yt-dlp needs a JavaScript runtime for YouTube.
+# The backend picks up the venv's yt-dlp and Deno automatically (see config.py).
 
 cd ~/projects/pidev/backend
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
