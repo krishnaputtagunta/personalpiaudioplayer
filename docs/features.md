@@ -137,6 +137,7 @@ A clip is a tag with an end time. Design: [design-clips.md](design-clips.md).
 | A manual Stop cancels the pending hard stop (and never kills later playback) | ✅ | – | – | Stopped a schedule, played my own track, it kept playing past the hard-stop time |
 | Busy-player policy (interrupt / skip) | ⬜ | – | – | `PI_PLAYER_SCHEDULE_CONFLICT` |
 | "Run now" | ✅ | ✅ | ✅ | Reports errors (e.g. "nothing to play") instead of failing silently |
+| **Target volume** (set before playing, unmutes, restored when the schedule's time is up) | ✅ | ✅ | ✅ | Pi: set 7% on run, held while idle until the end time, then back; a manual Stop restores at once; a volume you change yourself is never overwritten. Real UI: saved and listed ("vol 10%") |
 | List: sorted by time, end time, "Next: …", item chips | – | ✅ | ⬜ | Next run uses this device's clock |
 | Editor: presets (Every day / Weekdays / Weekends), duration chips with live end time, output pills, Duplicate | – | ✅ | ⬜ | |
 

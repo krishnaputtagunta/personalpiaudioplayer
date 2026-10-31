@@ -167,6 +167,11 @@ based on this device's clock), the days, duration and output, and chips for the 
 live end time, output pills with icons, numbered items you can reorder, edit or remove, **Run now**, **Duplicate**
 (creates a switched-off copy) and **Delete**. If **Run now** can't start (output unavailable, nothing found), it says why.
 
+**Volume.** A schedule can set its own level (0–100%), or keep whatever the Pi is at. The Pi sets it before the first
+track plays and unmutes if needed, so a quiet morning schedule never starts loud. When the schedule's time is up, the
+volume goes back to what it was. It isn't changed back if you adjusted it yourself in the meantime, and a manual Stop
+returns it immediately. A schedule's list row shows "vol 30%" when one is set.
+
 **Stopping.** A schedule stops at its total duration even mid-track, but only if its own tracks are still playing: if you
 pressed Stop, or started something else, the schedule leaves your playback alone.
 
