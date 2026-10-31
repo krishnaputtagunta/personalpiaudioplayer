@@ -172,6 +172,7 @@ function renderHelp() {
       <li><b>Playlist</b> ☰ — all tracks of a playlist, in order.</li>
     </ul>
     <p class="lead">The <b>duration</b> is the total time for the whole sequence: playback stops exactly then, even mid-track. Use <i>Run now</i> inside a schedule to test it. Turn the switch off to pause a schedule without deleting it.</p>
+    <p class="lead"><b>Volume:</b> a schedule can set its own level, such as the news at 30%. It is set before the first track and restored when the schedule's time is up (unless you changed it yourself).</p>
     <p class="lead">If something is already playing when a schedule starts, the schedule takes over.</p>`);
 
   const legend = [['star', 'Favorite (outline = not saved)'], ['starf', 'Favorite (filled = saved)'], ['queue', 'Queue'], ['repeat', 'Repeat'], ['moon', 'Sleep timer'],
