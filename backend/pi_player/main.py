@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import castserver, config, services
+from . import config, services
 from .api import router
 from .streamproxy import router as stream_router
 from .errors import PiPlayerError
@@ -30,7 +30,6 @@ async def lifespan(app: FastAPI):
     for t in tasks:
         t.cancel()
     await services.mpv.stop()
-    await castserver.stop()
     services.cast.stop_discovery()
 
 

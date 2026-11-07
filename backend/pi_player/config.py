@@ -27,5 +27,3 @@ SCHEDULE_CONFLICT = os.environ.get("PI_PLAYER_SCHEDULE_CONFLICT", "interrupt")
 HDMI_WAKE_DELAY = float(os.environ.get("PI_PLAYER_HDMI_WAKE_DELAY", "4"))
 # Seconds to wait for a Bluetooth sink to appear after `bluetoothctl connect`
 BT_CONNECT_TIMEOUT = float(os.environ.get("PI_PLAYER_BT_TIMEOUT", "10"))
-# Port a Cast speaker reads its audio from (LAN-facing; serves only the stream proxy, see castserver.py)
-CAST_PORT = int(os.environ.get("PI_PLAYER_CAST_PORT", "8001"))

@@ -27,7 +27,7 @@ MAX_AGE = 12 * 3600
 
 router = APIRouter()
 _streams: dict[str, dict] = {}
-lan_clients: set[str] = set()  # Cast speakers allowed to read streams, set by audio.select
+lan_clients: set[str] = set()  # Cast speakers allowed to read streams (the port is LAN-facing), set by audio.select
 _client: httpx.AsyncClient | None = None
 
 

@@ -9,7 +9,7 @@ import time
 
 from typing import Awaitable, Callable
 
-from . import castserver, config, streamproxy
+from . import config, streamproxy
 from .cast import CastEngine
 from .db import Database
 from .errors import AudioError, EngineError, NotFound
@@ -151,7 +151,6 @@ class Audio:
             await self.cast.connect(name)
         except EngineError as e:
             raise AudioError(str(e))
-        castserver.ensure_started()
         host = self.cast.host_of(name)
         if host:
             streamproxy.lan_clients.add(host)
@@ -275,7 +274,6 @@ class Audio:
     async def _reconnect_cast(self, spk: dict) -> None:
         try:
             await self.cast.connect(self._cast_name(spk))
-            castserver.ensure_started()
             if host := self.cast.host_of(self._cast_name(spk)):
                 streamproxy.lan_clients.add(host)
             await self.refresh_volume()

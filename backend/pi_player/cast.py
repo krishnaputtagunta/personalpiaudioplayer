@@ -1,7 +1,7 @@
 """Google Cast engine: the Pi tells a Google Home / Chromecast which URL to play and the speaker fetches it itself.
 
 pychromecast is thread based, so its calls run in worker threads and its status callbacks are bounced back onto the
-event loop. The speaker reads audio from the Pi over the LAN (see castserver.py), through the chunking proxy.
+event loop. The speaker reads audio from the Pi over the LAN, through the chunking proxy on the main port.
 """
 from __future__ import annotations
 

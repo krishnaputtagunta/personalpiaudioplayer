@@ -99,7 +99,7 @@ class Player:
             base = None
             if casting:
                 ip = self.cast.local_ip(self.cast.device_name or "")
-                base = f"http://{ip}:{config.CAST_PORT}" if ip else None
+                base = f"http://{ip}:{config.PORT}" if ip else None
             url = await streamproxy.register(url, info["headers"], base) or url
         self.db.upsert_track(meta)
         await engine.load(url, start, end, meta, info["ext"])
