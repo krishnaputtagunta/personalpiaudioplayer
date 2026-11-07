@@ -175,3 +175,10 @@ A clip is a tag with an end time. Design: [design-clips.md](design-clips.md).
 - Cause: YouTube throttles any single request for more than ~10 MiB to ~10 KB/s, and mpv requested the whole file at once, so long videos (hours) played ~10 minutes and then starved. Not Bluetooth, not Wi-Fi.
 - Fix: a local chunking proxy (`backend/pi_player/streamproxy.py`) so mpv reads from the Pi and the Pi fetches YouTube in 8 MiB chunks. Check any time with `backend/scripts/stream_check.py` (no audio).
 - Still open: Bluetooth speaker sometimes ignores AVDTP "Suspend" (log: "No reply to Suspend request"); the Pi has recorded under-voltage and throttling (`vcgencmd get_throttled` = 0xe0000) and runs warm (~73 °C); `wlan0` is down (Ethernet in use).
+
+## Bluetooth: one music speaker at a time (found 2026-11-07)
+- **Cause of the AirPods / Echo / Nautica / Kitchen "Unable to select SEP" failures:** this Pi's BlueZ + PipeWire setup keeps only **one A2DP speaker connected at a time**. A second device gets no music profile (only call-quality headset mode, or it drops). Proven by disconnecting one speaker and watching the other connect with A2DP at once.
+- **Fix in the app:** choosing a Bluetooth speaker now disconnects the other Bluetooth speakers first (`Audio._release_other_bluetooth`). Tested on the Pi: Nautica → Kitchen → Nautica → Kitchen, each with the `a2dp-sink` profile.
+- **Nautica SP500** is paired, trusted and listed as `nautica` in `speakers.json`. The "Kitchen speaker" is an old **Google Home**, which has a long-known Bluetooth drop/sleep bug; it may need "Hey Google, connect to Bluetooth" (or a fresh "Hey Google, Bluetooth pairing") to wake.
+- **Not yet retried** with the one-at-a-time fix: AirPods Pro, Echo Dot (earlier failures were most likely this same limit).
+- Restarting PipeWire/WirePlumber re-registers the Bluetooth endpoints; it was done once on 2026-11-07.

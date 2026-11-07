@@ -72,3 +72,8 @@ Full list in [features.md](features.md). Highlights:
 - Playlist item expansion inside a schedule on the Pi; schedule edit/toggle through the UI.
 - Repeat one / repeat queue actually repeating; sleep timer stopping playback when it fires.
 - Real touch long-press on a phone; dragging the progress bar; surviving a reboot.
+
+## Added 2026-11-07
+- **Cast to Google Home instead of Bluetooth:** the Kitchen speaker is a Google Home (a Cast device). Sending the stream over Wi-Fi (e.g. pychromecast) avoids its Bluetooth sleep/drop bug and can wake it on demand. Would be a new output type next to bluetooth / hdmi / wired.
+- **Retry AirPods Pro and Echo Dot** now that only-one-A2DP-speaker is understood (disconnect the other speaker first).
+- **Show "connect" help in the output picker** when a Bluetooth speaker can't be reached (e.g. "wake the speaker or say Hey Google, connect to Bluetooth").
