@@ -78,16 +78,17 @@ async def video_info(video_id: str) -> dict:
     return meta
 
 
-async def resolve_stream(video_id: str) -> tuple[dict, str, dict]:
+async def resolve_stream(video_id: str, fmt: str = "bestaudio/best") -> tuple[dict, str, dict]:
     """Return (track metadata, direct audio stream URL, stream info). The URL expires, so never store it."""
     out = await _run(
-        "-j", "--no-playlist", "-f", "bestaudio/best",
+        "-j", "--no-playlist", "-f", fmt,
         f"https://www.youtube.com/watch?v={video_id}",
     )
     d = json.loads(out)
     if not d.get("url"):
         raise YtdlpError("no playable stream found")
-    info = {"protocol": d.get("protocol") or "", "live": bool(d.get("is_live")), "headers": d.get("http_headers") or {}}
+    info = {"protocol": d.get("protocol") or "", "live": bool(d.get("is_live")), "headers": d.get("http_headers") or {},
+            "ext": d.get("ext") or ""}
     return to_track(d), d["url"], info
 
 

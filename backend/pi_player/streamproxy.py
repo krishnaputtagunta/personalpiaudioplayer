@@ -27,6 +27,7 @@ MAX_AGE = 12 * 3600
 
 router = APIRouter()
 _streams: dict[str, dict] = {}
+lan_clients: set[str] = set()  # Cast speakers allowed to read streams, set by audio.select
 _client: httpx.AsyncClient | None = None
 
 
@@ -45,8 +46,10 @@ def _prune() -> None:
         del _streams[min(_streams, key=lambda t: _streams[t]["at"])]
 
 
-async def register(url: str, headers: dict | None = None) -> str | None:
-    """Return a localhost URL that serves `url` in chunks, or None if it can't be proxied (caller plays `url`)."""
+async def register(url: str, headers: dict | None = None, base: str | None = None) -> str | None:
+    """Return a URL that serves `url` in chunks, or None if it can't be proxied (caller plays `url`).
+
+    `base` is the address the client reaches us on: localhost for mpv (default), the Pi's LAN address for a Cast speaker."""
     headers = {k: v for k, v in (headers or {}).items() if k.lower() not in ("range", "accept-encoding")}
     try:
         r = await _http().get(url, headers={**headers, "Range": "bytes=0-0"})
@@ -63,13 +66,13 @@ async def register(url: str, headers: dict | None = None) -> str | None:
         "url": url, "headers": headers, "size": int(total), "at": time.monotonic(),
         "mime": r.headers.get("content-type", "application/octet-stream"),
     }
-    return f"http://127.0.0.1:{config.PORT}/_stream/{token}"
+    return f"{base or f'http://127.0.0.1:{config.PORT}'}/_stream/{token}"
 
 
 @router.api_route("/_stream/{token}", methods=["GET", "HEAD"])
 async def stream(token: str, request: Request):
-    if request.client is None or request.client.host not in ("127.0.0.1", "::1"):
-        raise HTTPException(403, "local only")  # the token is a capability, but mpv is the only intended client
+    if request.client is None or request.client.host not in ("127.0.0.1", "::1", *lan_clients):
+        raise HTTPException(403, "not allowed")  # the token is a capability; only mpv and the Cast speaker are clients
     s = _streams.get(token)
     if not s:
         raise HTTPException(404, "unknown stream")

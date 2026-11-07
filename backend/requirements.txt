@@ -4,3 +4,4 @@ httpx>=0.27
 yt-dlp[default]
 # Optional: `pip install deno` gives yt-dlp a JavaScript runtime (see PI_PLAYER_YTDLP_ARGS in config.py). Off by
 # default because it makes every play several seconds slower and the chunking proxy already fixes long videos.
+pychromecast

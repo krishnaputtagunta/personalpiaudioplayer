@@ -213,7 +213,7 @@ async def add_favorite(track_id: str, body: FavoriteIn):
         raise BadRequest("track id mismatch")
     position = body.position
     if position is None and player.current and player.current["id"] == track_id:
-        position = await player.mpv.get("time-pos")  # favoriting the playing track saves its position
+        position = await player.position()  # favoriting the playing track saves its position
     db.add_favorite(_dump(body.track), position)
     return {"ok": True}
 

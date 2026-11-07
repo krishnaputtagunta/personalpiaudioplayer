@@ -6,49 +6,81 @@ import logging
 import time
 from typing import Literal
 
-from . import streamproxy, ytdlp
+from . import config, streamproxy, ytdlp
 from .audio import Audio
+from .cast import CastEngine
 from .db import Database
-from .errors import BadRequest, MpvError, NotFound, PlayerError
-from .mpv import MpvClient
+from .engines import MpvEngine
+from .errors import BadRequest, EngineError, NotFound, PlayerError
 
 log = logging.getLogger(__name__)
 
 Repeat = Literal["off", "one", "queue"]
 POSITION_SAVE_INTERVAL = 5
 MAX_CONSECUTIVE_FAILURES = 3
+# A Cast speaker plays AAC in an mp4 container reliably; Opus/webm is hit and miss.
+CAST_FORMAT = "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio/best"
 
 
 class Player:
-    def __init__(self, mpv: MpvClient, audio: Audio, db: Database):
-        self.mpv, self.audio, self.db = mpv, audio, db
+    def __init__(self, mpv: MpvEngine, cast: CastEngine, audio: Audio, db: Database):
+        self.mpv_engine, self.cast, self.audio, self.db = mpv, cast, audio, db
+        self._engine = self.engine  # the engine playback is currently on
         self.current: dict | None = None
         self.clip: dict | None = None  # {"start", "end"} while a clip (portion) is playing
         self.queue: list[dict] = []
         self.repeat: Repeat = "off"
         self._lock = asyncio.Lock()
-        self._loaded = asyncio.Event()
         self._failures = 0
         self._sleep_task: asyncio.Task | None = None
         self._sleep_deadline: float | None = None
         self._tasks: set[asyncio.Task] = set()
-        mpv.on_event = self._on_mpv_event
+        mpv.on_ended = lambda error: self._engine_ended(mpv, error)
+        cast.on_ended = lambda error: self._engine_ended(cast, error)
+        audio.on_output_change = self.follow_output
 
-    # ---- mpv events ---------------------------------------------------------------------
+    # ---- engines ------------------------------------------------------------------------
+    @property
+    def engine(self) -> MpvEngine | CastEngine:
+        """The engine for the active output: Cast speakers play themselves, everything else goes through mpv."""
+        return self.cast if self.audio.is_cast else self.mpv_engine
+
     def _spawn(self, coro) -> None:
         t = asyncio.create_task(coro)
         self._tasks.add(t)
         t.add_done_callback(self._tasks.discard)
 
-    def _on_mpv_event(self, ev: dict) -> None:
-        name = ev.get("event")
-        if name == "file-loaded":
-            self._loaded.set()
-        elif name == "end-file":
-            # "stop"/"quit"/"redirect" come from our own loadfile/stop calls; only react to natural ends
-            reason = ev.get("reason")
-            if reason in ("eof", "error"):
-                self._spawn(self._advance(error=reason == "error"))
+    def _engine_ended(self, engine, error: bool) -> None:
+        if engine is self._engine:  # ignore a stale engine finishing after we switched outputs
+            self._spawn(self._advance(error=error))
+
+    async def follow_output(self) -> None:
+        """The output changed. If it moved between mpv and Cast, carry on playing the current track on the new one."""
+        new, old = self.engine, self._engine
+        if new is old:
+            return
+        self._engine = new
+        if not self.current:
+            return
+        item = self._item()
+        try:
+            pos = await old.position()
+            await old.stop()
+        except EngineError:
+            pos = None
+        start, end = self._range(item)
+        try:
+            async with self._lock:
+                await self._play_locked(item["id"], max(start, pos or 0.0), end)
+        except Exception as e:
+            log.warning("could not carry playback over to the new output: %s", e)
+            self.current = self.clip = None
+
+    async def position(self) -> float | None:
+        try:
+            return await self.engine.position()
+        except EngineError:
+            return None
 
     # ---- transport ----------------------------------------------------------------------
     async def play(self, track_id: str, start: float = 0.0, end: float | None = None) -> dict:
@@ -56,25 +88,21 @@ class Player:
             return await self._play_locked(track_id, start, end)
 
     async def _play_locked(self, track_id: str, start: float, end: float | None) -> dict:
-        meta, url, info = await ytdlp.resolve_stream(track_id)
-        if info["protocol"] in ("https", "http") and not info["live"]:
-            # Read it through the local chunking proxy so YouTube doesn't throttle long files (see streamproxy.py).
-            url = await streamproxy.register(url, info["headers"]) or url
-        self.db.upsert_track(meta)
         if end is not None and end <= start:
             raise BadRequest("clip end must be after its start")
-        self._loaded.clear()
-        await self.mpv.set("pause", False)
-        # mpv stops the file at `end` with reason "eof", so a clip ends like a short track.
-        # Always (re)set it so a previous clip's end never leaks into the next track.
-        await self.mpv.set("end", f"{end:.2f}" if end is not None else "none")
-        await self.mpv.command("loadfile", url, "replace")
-        try:
-            await asyncio.wait_for(self._loaded.wait(), 25)
-        except asyncio.TimeoutError:
-            raise PlayerError("timed out loading the audio stream")
-        if start > 1:
-            await self.mpv.command("seek", start, "absolute")
+        engine = self._engine = self.engine
+        casting = engine.kind == "cast"
+        meta, url, info = await ytdlp.resolve_stream(track_id, CAST_FORMAT if casting else "bestaudio/best")
+        if info["protocol"] in ("https", "http") and not info["live"]:
+            # Read it through the chunking proxy so YouTube doesn't throttle long files (see streamproxy.py).
+            # A Cast speaker can't reach localhost, so it gets the Pi's LAN address instead.
+            base = None
+            if casting:
+                ip = self.cast.local_ip(self.cast.device_name or "")
+                base = f"http://{ip}:{config.CAST_PORT}" if ip else None
+            url = await streamproxy.register(url, info["headers"], base) or url
+        self.db.upsert_track(meta)
+        await engine.load(url, start, end, meta, info["ext"])
         self.current = meta
         self.clip = {"start": start, "end": end} if end is not None else None
         return meta
@@ -95,32 +123,32 @@ class Player:
         return float(item.get("start") or 0), item.get("end")
 
     async def pause(self) -> None:
-        await self.mpv.set("pause", True)
+        await self.engine.set_pause(True)
         await self._persist_position()
 
     async def resume(self) -> None:
         if not self.current:
             raise PlayerError("nothing is loaded")
-        await self.mpv.set("pause", False)
+        await self.engine.set_pause(False)
 
     async def stop(self) -> None:
         await self._persist_position()
         self.current = self.clip = None
         try:
-            await self.mpv.command("stop")
-        except MpvError:
+            await self.engine.stop()
+        except EngineError:
             pass
 
     async def seek(self, position: float) -> None:
         if not self.current:
             raise PlayerError("nothing is playing")
-        await self.mpv.command("seek", max(0.0, position), "absolute")
+        await self.engine.seek(max(0.0, position))
         await self._persist_position()
 
     async def seek_relative(self, delta: float) -> None:
         if not self.current:
             raise PlayerError("nothing is playing")
-        await self.mpv.command("seek", delta, "relative")
+        await self.engine.seek(delta, relative=True)
         await self._persist_position()
 
     async def next(self) -> None:
@@ -218,11 +246,9 @@ class Player:
         state, position, duration = "idle", None, None
         if self.current:
             try:
-                paused = await self.mpv.get("pause", False)
-                position = await self.mpv.get("time-pos")
-                duration = await self.mpv.get("duration")
-                state = "paused" if paused else "playing"
-            except MpvError:
+                st = await self.engine.status()
+                state, position, duration = st["state"], st["position"], st["duration"]
+            except EngineError:
                 state = "idle"
         remaining = None
         if self._sleep_deadline:
@@ -236,7 +262,7 @@ class Player:
             "volume": self.audio.volume, "muted": self.audio.muted,
             "repeat": self.repeat, "queue_length": len(self.queue),
             "sleep_remaining": remaining, "speaker": self.audio.active_id,
-            "clip": self.clip, "mpv_connected": self.mpv.connected,
+            "clip": self.clip, "mpv_connected": self.mpv_engine.connected,
         }
 
     # ---- favorite resume positions ------------------------------------------------------
@@ -244,7 +270,7 @@ class Player:
         # Resume points belong to full tracks; a clip always replays from its start.
         if not self.current or self.clip or not self.db.is_favorite(self.current["id"]):
             return
-        pos = await self.mpv.get("time-pos")
+        pos = await self.position()
         if pos is not None:
             self.db.set_favorite_position(self.current["id"], float(pos))
 
@@ -252,7 +278,7 @@ class Player:
         while True:
             await asyncio.sleep(POSITION_SAVE_INTERVAL)
             try:
-                if self.current and not await self.mpv.get("pause", False):
+                if self.current and (await self.engine.status())["state"] == "playing":
                     await self._persist_position()
             except Exception:
                 log.debug("position save skipped", exc_info=True)

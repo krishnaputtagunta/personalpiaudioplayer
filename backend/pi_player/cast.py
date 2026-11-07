@@ -1,0 +1,238 @@
+"""Google Cast engine: the Pi tells a Google Home / Chromecast which URL to play and the speaker fetches it itself.
+
+pychromecast is thread based, so its calls run in worker threads and its status callbacks are bounced back onto the
+event loop. The speaker reads audio from the Pi over the LAN (see castserver.py), through the chunking proxy.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import socket
+import time
+from typing import Callable
+
+from .errors import EngineError
+
+log = logging.getLogger(__name__)
+
+CONNECT_TIMEOUT = 12
+START_TIMEOUT = 25
+END_POLL = 0.4
+MIME = {"m4a": "audio/mp4", "mp4": "audio/mp4", "webm": "audio/webm", "opus": "audio/ogg", "mp3": "audio/mpeg"}
+
+
+class CastEngine:
+    kind = "cast"
+
+    def __init__(self):
+        self.on_ended: Callable[[bool], None] | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._zc = None
+        self._browser = None
+        self._cast = None
+        self._name: str | None = None
+        self._started = asyncio.Event()
+        self._ended_session: int | None = None
+        self._end: float | None = None
+        self._end_task: asyncio.Task | None = None
+        self._loaded_at = 0.0
+
+    # ---- discovery & connection ---------------------------------------------------------
+    def start(self) -> None:
+        """Begin listening for Cast devices on the LAN (cheap; safe to call twice)."""
+        if self._browser:
+            return
+        import pychromecast
+        import zeroconf
+        from pychromecast.discovery import CastBrowser, SimpleCastListener
+
+        self._loop = asyncio.get_running_loop()
+        self._zc = zeroconf.Zeroconf()
+        self._browser = CastBrowser(SimpleCastListener(lambda *_: None), self._zc)
+        self._browser.start_discovery()
+        self._pychromecast = pychromecast
+
+    def stop_discovery(self) -> None:
+        if self._cast:
+            try:
+                self._cast.disconnect(timeout=3)
+            except Exception:
+                log.debug("cast disconnect failed", exc_info=True)
+        if self._browser:
+            self._browser.stop_discovery()
+        if self._zc:
+            self._zc.close()
+        self._browser = self._zc = self._cast = None
+
+    def _find(self, name: str):
+        for info in list(self._browser.devices.values()) if self._browser else []:
+            if info.friendly_name.lower() == name.lower():
+                return info
+        return None
+
+    def is_available(self, name: str) -> bool:
+        return self._find(name) is not None
+
+    def host_of(self, name: str) -> str | None:
+        info = self._find(name)
+        return info.host if info else None
+
+    async def connect(self, name: str) -> None:
+        self.start()
+        if self._cast and self._name == name and self._cast.socket_client.is_alive():
+            return
+        deadline = time.monotonic() + CONNECT_TIMEOUT
+        info = self._find(name)
+        while not info and time.monotonic() < deadline:
+            await asyncio.sleep(0.5)  # discovery is still warming up
+            info = self._find(name)
+        if not info:
+            raise EngineError(f"Cast device '{name}' was not found on the network")
+        await self._drop()
+        try:
+            cast = await asyncio.to_thread(self._connect_blocking, info)
+        except Exception as e:
+            raise EngineError(f"could not connect to '{name}': {e}")
+        self._cast, self._name = cast, name
+        log.info("connected to Cast device %s (%s)", name, info.host)
+
+    def _connect_blocking(self, info):
+        cast = self._pychromecast.get_chromecast_from_cast_info(info, self._zc)
+        cast.wait(timeout=CONNECT_TIMEOUT)
+        cast.media_controller.register_status_listener(self)
+        return cast
+
+    async def _drop(self) -> None:
+        cast, self._cast, self._name = self._cast, None, None
+        if cast:
+            await asyncio.to_thread(lambda: cast.disconnect(timeout=3))
+
+    def local_ip(self, name: str) -> str | None:
+        """The Pi's address on the LAN, as that Cast device sees it."""
+        host = self.host_of(name)
+        if not host:
+            return None
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect((host, 9))
+            return s.getsockname()[0]
+        except OSError:
+            return None
+        finally:
+            s.close()
+
+    @property
+    def device_name(self) -> str | None:
+        return self._name
+
+    # ---- status callback (pychromecast thread) ------------------------------------------
+    def new_media_status(self, status) -> None:
+        if self._loop:
+            self._loop.call_soon_threadsafe(self._media_status, status)
+
+    def _media_status(self, status) -> None:
+        state = status.player_state
+        if state in ("PLAYING", "PAUSED", "BUFFERING"):
+            self._started.set()
+        elif state == "IDLE" and status.idle_reason in ("FINISHED", "ERROR"):
+            self._finished(status.media_session_id, status.idle_reason == "ERROR")
+
+    def _finished(self, session: int | None, error: bool) -> None:
+        if session is not None and session == self._ended_session:
+            return  # the speaker repeats status updates; react to each track end once
+        self._ended_session = session
+        if self.on_ended:
+            self.on_ended(error)
+
+    # ---- transport ----------------------------------------------------------------------
+    def _need(self):
+        if not self._cast:
+            raise EngineError("no Cast speaker is connected")
+        return self._cast
+
+    async def load(self, url: str, start: float, end: float | None, meta: dict | None = None, mime: str | None = None) -> None:
+        cast = self._need()
+        meta = meta or {}
+        self._cancel_end()
+        self._started.clear()
+        self._end = end
+        await asyncio.to_thread(
+            cast.media_controller.play_media, url, MIME.get(mime or "", mime or "audio/mp4"),
+            title=meta.get("title"), thumb=meta.get("thumbnail"), current_time=start if start > 1 else 0,
+            autoplay=True, stream_type="BUFFERED",
+        )
+        try:
+            await asyncio.wait_for(self._started.wait(), START_TIMEOUT)
+        except asyncio.TimeoutError:
+            raise EngineError("the Cast speaker did not start playing")
+        self._loaded_at = time.monotonic()
+        self._ended_session = None
+        if end is not None:
+            self._end_task = asyncio.create_task(self._watch_end(end))
+
+    def _cancel_end(self) -> None:
+        if self._end_task:
+            self._end_task.cancel()
+            self._end_task = None
+        self._end = None
+
+    async def _watch_end(self, end: float) -> None:
+        """Cast has no 'stop at' setting, so a clip's end is enforced here."""
+        mc = self._need().media_controller
+        while True:
+            await asyncio.sleep(END_POLL)
+            st = mc.status
+            if st.player_state == "PLAYING" and st.adjusted_current_time >= end - 0.2:
+                self._end_task = None
+                session = st.media_session_id
+                await asyncio.to_thread(mc.stop)
+                self._finished(session, False)
+                return
+
+    async def set_pause(self, paused: bool) -> None:
+        mc = self._need().media_controller
+        await asyncio.to_thread(mc.pause if paused else mc.play)
+
+    async def seek(self, position: float, relative: bool = False) -> None:
+        mc = self._need().media_controller
+        if relative:
+            position = (mc.status.adjusted_current_time or 0) + position
+        await asyncio.to_thread(mc.seek, max(0.0, position))
+
+    async def stop(self) -> None:
+        self._cancel_end()
+        if self._cast:
+            await asyncio.to_thread(self._cast.media_controller.stop)
+
+    async def position(self) -> float | None:
+        if not self._cast:
+            return None
+        st = self._cast.media_controller.status
+        return st.adjusted_current_time if st.player_state in ("PLAYING", "PAUSED", "BUFFERING") else None
+
+    async def status(self) -> dict:
+        st = self._need().media_controller.status
+        state = {"PLAYING": "playing", "BUFFERING": "playing", "PAUSED": "paused"}.get(st.player_state, "idle")
+        if state == "idle" and time.monotonic() - self._loaded_at < 3:
+            state = "playing"  # a track just started; the speaker's status can lag
+        return {
+            "state": state,
+            "position": st.adjusted_current_time if state != "idle" else None,
+            "duration": st.duration,
+        }
+
+    # ---- volume -------------------------------------------------------------------------
+    def volume(self) -> tuple[int, bool] | None:
+        """(level 0-100, muted) as the speaker reports it, or None if not connected."""
+        if not self._cast or not self._cast.status:
+            return None
+        s = self._cast.status
+        return round((s.volume_level or 0) * 100), bool(s.volume_muted)
+
+    async def set_volume(self, level: int) -> None:
+        cast = self._need()
+        await asyncio.to_thread(cast.set_volume, level / 100)
+
+    async def set_muted(self, muted: bool) -> None:
+        cast = self._need()
+        await asyncio.to_thread(cast.set_volume_muted, muted)

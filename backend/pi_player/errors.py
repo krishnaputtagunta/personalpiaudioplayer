@@ -10,7 +10,11 @@ class BadRequest(PiPlayerError):
     status = 400
 
 
-class MpvError(PiPlayerError):
+class EngineError(PiPlayerError):
+    status = 502
+
+
+class MpvError(EngineError):
     status = 502
 
 

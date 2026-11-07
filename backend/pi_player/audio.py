@@ -7,9 +7,12 @@ import logging
 import re
 import time
 
-from . import config
+from typing import Awaitable, Callable
+
+from . import castserver, config, streamproxy
+from .cast import CastEngine
 from .db import Database
-from .errors import AudioError, NotFound
+from .errors import AudioError, EngineError, NotFound
 
 log = logging.getLogger(__name__)
 
@@ -34,9 +37,11 @@ async def run(*cmd: str, stdin: str | None = None, timeout: float = 15) -> tuple
 
 
 class Audio:
-    def __init__(self, db: Database):
+    def __init__(self, db: Database, cast: CastEngine):
         self.db = db
+        self.cast = cast
         self.active_id: str | None = db.kv_get("active_speaker")
+        self.on_output_change: Callable[[], Awaitable[None]] | None = None  # set by Player: move playback to the new engine
         self.waking: str | None = None  # speaker id currently being woken (HDMI)
         self._volume = 100
         self._muted = False
@@ -56,6 +61,18 @@ class Audio:
             if s["id"] == speaker_id:
                 return s
         raise NotFound(f"unknown speaker '{speaker_id}'")
+
+    @property
+    def is_cast(self) -> bool:
+        """True when the active output is a Cast speaker (played by the Cast engine, not mpv)."""
+        try:
+            return bool(self.active_id) and self._get(self.active_id).get("type") == "cast"
+        except (NotFound, AudioError):
+            return False
+
+    @staticmethod
+    def _cast_name(spk: dict) -> str:
+        return spk.get("cast_name") or spk["name"]
 
     # ---- sinks --------------------------------------------------------------------------
     async def _sinks(self) -> list[str]:
@@ -79,7 +96,10 @@ class Audio:
         return [
             {
                 "id": s["id"], "name": s["name"], "type": s.get("type", "wired"),
-                "available": self._match(s["sink"], sinks) is not None or s.get("type") == "hdmi",
+                "available": (
+                    self.cast.is_available(self._cast_name(s)) if s.get("type") == "cast"
+                    else self._match(s["sink"], sinks) is not None or s.get("type") == "hdmi"
+                ),
                 "active": s["id"] == self.active_id,
                 "waking": s["id"] == self.waking,
             }
@@ -90,6 +110,8 @@ class Audio:
         spk = self._get(speaker_id)
         kind = spk.get("type", "wired")
 
+        if kind == "cast":
+            return await self._select_cast(spk)
         if kind == "bluetooth" and spk.get("mac"):
             await self._release_other_bluetooth(spk)
             await run("bluetoothctl", "connect", spk["mac"], timeout=20)
@@ -115,7 +137,29 @@ class Audio:
         self.active_id = speaker_id
         self.db.kv_set("active_speaker", speaker_id)
         await self.refresh_volume()
+        await self._output_changed()
         return {"id": speaker_id, "name": spk["name"], "type": kind}
+
+    async def _output_changed(self) -> None:
+        if self.on_output_change:
+            await self.on_output_change()
+
+    async def _select_cast(self, spk: dict) -> dict:
+        """Cast has no sink: the speaker pulls audio from the Pi, so we only connect and let it through the proxy."""
+        name = self._cast_name(spk)
+        try:
+            await self.cast.connect(name)
+        except EngineError as e:
+            raise AudioError(str(e))
+        castserver.ensure_started()
+        host = self.cast.host_of(name)
+        if host:
+            streamproxy.lan_clients.add(host)
+        self.active_id = spk["id"]
+        self.db.kv_set("active_speaker", spk["id"])
+        await self.refresh_volume()
+        await self._output_changed()
+        return {"id": spk["id"], "name": spk["name"], "type": "cast"}
 
     async def _release_other_bluetooth(self, keep: dict) -> None:
         """Disconnect the other Bluetooth speakers first.
@@ -162,6 +206,9 @@ class Audio:
         if self.active_id:
             try:
                 spk = self._get(self.active_id)
+                if spk.get("type") == "cast":
+                    asyncio.create_task(self._reconnect_cast(spk))  # the speaker may still be booting; do not block startup
+                    return
                 sink = self._match(spk["sink"], await self._sinks())
                 if sink:
                     await run("pactl", "set-default-sink", sink)
@@ -177,6 +224,10 @@ class Audio:
 
     async def refresh_volume(self) -> None:
         self._vol_checked = time.monotonic()
+        if self.is_cast:
+            if (v := self.cast.volume()) is not None:
+                self._volume, self._muted = v
+            return
         rc, out, _ = await run("pactl", "get-sink-volume", "@DEFAULT_SINK@")
         if rc == 0 and (m := re.search(r"(\d+)%", out)):
             self._volume = int(m.group(1))
@@ -193,15 +244,40 @@ class Audio:
         return self._muted
 
     async def set_volume(self, level: int) -> None:
+        if self.is_cast:
+            try:
+                await self.cast.set_volume(level)
+            except EngineError as e:
+                raise AudioError(str(e))
+            self._volume = level
+            return
         rc, _, err = await run("pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{level}%")
         if rc != 0:
             raise AudioError(f"set-sink-volume failed: {err.strip()}")
         self._volume = level
 
     async def set_mute(self, muted: bool | None = None) -> bool:
+        if self.is_cast:
+            muted = not self._muted if muted is None else muted
+            try:
+                await self.cast.set_muted(muted)
+            except EngineError as e:
+                raise AudioError(str(e))
+            self._muted = muted
+            return muted
         arg = "toggle" if muted is None else ("1" if muted else "0")
         rc, _, err = await run("pactl", "set-sink-mute", "@DEFAULT_SINK@", arg)
         if rc != 0:
             raise AudioError(f"set-sink-mute failed: {err.strip()}")
         await self.refresh_volume()
         return self._muted
+
+    async def _reconnect_cast(self, spk: dict) -> None:
+        try:
+            await self.cast.connect(self._cast_name(spk))
+            castserver.ensure_started()
+            if host := self.cast.host_of(self._cast_name(spk)):
+                streamproxy.lan_clients.add(host)
+            await self.refresh_volume()
+        except Exception as e:
+            log.warning("could not reconnect Cast speaker: %s", e)
