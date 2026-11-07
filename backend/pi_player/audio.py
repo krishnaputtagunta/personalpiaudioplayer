@@ -91,6 +91,7 @@ class Audio:
         kind = spk.get("type", "wired")
 
         if kind == "bluetooth" and spk.get("mac"):
+            await self._release_other_bluetooth(spk)
             await run("bluetoothctl", "connect", spk["mac"], timeout=20)
         elif kind == "hdmi":
             await self._wake_tv(spk)
@@ -115,6 +116,24 @@ class Audio:
         self.db.kv_set("active_speaker", speaker_id)
         await self.refresh_volume()
         return {"id": speaker_id, "name": spk["name"], "type": kind}
+
+    async def _release_other_bluetooth(self, keep: dict) -> None:
+        """Disconnect the other Bluetooth speakers first.
+
+        This Pi's Bluetooth setup keeps only one A2DP (music) speaker connected at a time. A second one that
+        connects gets no music profile (BlueZ logs "Unable to select SEP") and is left in call-quality headset mode,
+        or drops. So switching speakers means letting go of the current one first."""
+        released = False
+        for s in self._configured():
+            if s["id"] == keep["id"] or s.get("type") != "bluetooth" or not s.get("mac"):
+                continue
+            rc, out, _ = await run("bluetoothctl", "info", s["mac"])
+            if rc == 0 and "Connected: yes" in out:
+                log.info("releasing %s so %s can use the music slot", s["name"], keep["name"])
+                await run("bluetoothctl", "disconnect", s["mac"], timeout=15)
+                released = True
+        if released:
+            await asyncio.sleep(2)  # let BlueZ and PipeWire drop the old card
 
     async def _move_streams(self, sink: str) -> None:
         rc, out, _ = await run("pactl", "list", "short", "sink-inputs")
