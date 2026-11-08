@@ -1,16 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1660 960" width="1660" height="960" font-family="DM Sans, Segoe UI, Arial, sans-serif" role="img" aria-label="Pi Player architecture: clients talk to a FastAPI backend on a Raspberry Pi, which drives mpv, PipeWire, Bluetooth and HDMI-CEC to play YouTube audio on speakers">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1660 1080" width="1660" height="1080" font-family="DM Sans, Segoe UI, Arial, sans-serif" role="img" aria-label="Pi Player architecture: clients talk to a FastAPI backend on a Raspberry Pi, whose Player drives either the mpv engine (PipeWire, Bluetooth, HDMI-CEC, wired) or the Google Cast engine to play YouTube audio on speakers">
   <defs>
     <marker id="av" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#A78BFA"/></marker>
     <marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6EE7B7"/></marker>
     <marker id="aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#FBBF24"/></marker>
   </defs>
 
-  <rect width="1660" height="960" rx="24" fill="#0E0D14"/>
+  <rect width="1660" height="1080" rx="24" fill="#0E0D14"/>
   <text x="40" y="56" font-size="32" font-weight="700" fill="#F3F1F8">Pi Player architecture</text>
   <text x="40" y="86" font-size="18" fill="#B3AEC6">What runs where, and how audio gets from YouTube to your speaker</text>
 
   <!-- Raspberry Pi container -->
-  <rect x="300" y="105" width="930" height="800" rx="22" fill="#12101B" stroke="#4A4470" stroke-width="2" stroke-dasharray="8 6"/>
+  <rect x="300" y="105" width="930" height="920" rx="22" fill="#12101B" stroke="#4A4470" stroke-width="2" stroke-dasharray="8 6"/>
   <text x="322" y="138" font-size="16" font-weight="700" letter-spacing="2" fill="#8F8AA6">RASPBERRY PI · KPPI1</text>
 
   <!-- column headings -->
@@ -50,6 +50,8 @@
     <path d="M1180 565H1340" stroke="#6EE7B7" marker-end="url(#am)"/>
     <path d="M1180 655H1340" stroke="#6EE7B7" marker-end="url(#am)"/>
     <path d="M1180 745H1340" stroke="#A78BFA" marker-end="url(#av)"/>
+    <path d="M1180 835H1340" stroke="#6EE7B7" marker-end="url(#am)"/>
+    <path d="M880 285H922V835H940" stroke="#A78BFA" marker-end="url(#av)"/>
     <!-- SQLite to core -->
     <path d="M750 780V548" stroke="#A78BFA" marker-start="url(#av)" marker-end="url(#av)"/>
     <!-- deploy -->
@@ -64,6 +66,7 @@
     <text x="1260" y="557" text-anchor="middle" fill="#6EE7B7">analog / USB</text>
     <text x="1260" y="647" text-anchor="middle" fill="#6EE7B7">A2DP</text>
     <text x="1260" y="737" text-anchor="middle">wake + input</text>
+    <text x="1260" y="827" text-anchor="middle" fill="#6EE7B7">Cast (Wi-Fi)</text>
     <text x="758" y="700">reads and writes</text>
     <text x="294" y="682" text-anchor="middle">git push</text>
     <text x="1070" y="395" fill="#6EE7B7">audio bytes</text>
@@ -108,7 +111,7 @@
   <g>
     <rect x="620" y="190" width="260" height="112" rx="16" fill="#1D1A29" stroke="#A78BFA" stroke-width="2"/>
     <text x="638" y="222" font-size="20" font-weight="700" fill="#F3F1F8">Player</text>
-    <g font-size="14" fill="#B3AEC6"><text x="638" y="248">current track · queue</text><text x="638" y="270">repeat · sleep timer · clips</text><text x="638" y="292">saves resume positions</text></g>
+    <g font-size="14" fill="#B3AEC6"><text x="638" y="248">queue · clips · repeat · sleep</text><text x="638" y="270">picks the mpv or Cast engine</text><text x="638" y="292">saves resume positions</text></g>
 
     <rect x="620" y="320" width="260" height="90" rx="16" fill="#1D1A29" stroke="#A78BFA" stroke-width="2"/>
     <text x="638" y="352" font-size="20" font-weight="700" fill="#F3F1F8">Scheduler</text>
@@ -131,11 +134,11 @@
 
     <rect x="940" y="290" width="240" height="90" rx="16" fill="#1D1A29" stroke="#A78BFA" stroke-width="2"/>
     <text x="958" y="320" font-size="18" font-weight="700" fill="#F3F1F8">Stream proxy  /_stream</text>
-    <g font-size="14" fill="#B3AEC6"><text x="958" y="345">local only, 8 MiB chunks</text><text x="958" y="365">stops YouTube throttling</text></g>
+    <g font-size="14" fill="#B3AEC6"><text x="958" y="345">mpv + the Cast speaker only</text><text x="958" y="365">stops YouTube throttling</text></g>
 
     <rect x="940" y="400" width="240" height="110" rx="16" fill="#1D1A29" stroke="#6EE7B7" stroke-width="2"/>
     <text x="958" y="432" font-size="20" font-weight="700" fill="#F3F1F8">mpv</text>
-    <g font-size="14" fill="#B3AEC6"><text x="958" y="458">the audio player</text><text x="958" y="480">JSON socket /tmp/mpvsocket</text><text x="958" y="498">seek · pause · stop at a time</text></g>
+    <g font-size="14" fill="#B3AEC6"><text x="958" y="458">mpv engine: plays on the Pi</text><text x="958" y="480">JSON socket /tmp/mpvsocket</text><text x="958" y="498">seek · pause · stop at a time</text></g>
 
     <rect x="940" y="530" width="240" height="70" rx="16" fill="#1D1A29" stroke="#6EE7B7" stroke-width="2"/>
     <text x="958" y="562" font-size="18" font-weight="700" fill="#F3F1F8">PipeWire  (pactl)</text>
@@ -149,9 +152,13 @@
     <text x="958" y="742" font-size="18" font-weight="700" fill="#F3F1F8">cec-client</text>
     <text x="958" y="764" font-size="14" fill="#B3AEC6">HDMI-CEC: wake the TV</text>
 
-    <rect x="940" y="800" width="240" height="70" rx="16" fill="#1D1A29" stroke="#4A4470" stroke-width="2"/>
-    <text x="958" y="832" font-size="18" font-weight="700" fill="#F3F1F8">speakers.json</text>
-    <text x="958" y="854" font-size="14" fill="#B3AEC6">names each output</text>
+    <rect x="940" y="800" width="240" height="70" rx="16" fill="#1D1A29" stroke="#6EE7B7" stroke-width="2"/>
+    <text x="958" y="832" font-size="18" font-weight="700" fill="#F3F1F8">Cast engine  (pychromecast)</text>
+    <text x="958" y="854" font-size="14" fill="#B3AEC6">volume · pause · seek over Wi-Fi</text>
+
+    <rect x="940" y="890" width="240" height="70" rx="16" fill="#1D1A29" stroke="#4A4470" stroke-width="2"/>
+    <text x="958" y="922" font-size="18" font-weight="700" fill="#F3F1F8">speakers.json</text>
+    <text x="958" y="944" font-size="14" fill="#B3AEC6">names each output</text>
   </g>
 
   <!-- ===== OUTSIDE THE PI ===== -->
@@ -171,13 +178,17 @@
     <rect x="1340" y="710" width="280" height="70" rx="16" fill="#1D1A29" stroke="#A78BFA" stroke-width="2"/>
     <text x="1358" y="742" font-size="18" font-weight="700" fill="#F3F1F8">HDMI TV</text>
     <text x="1358" y="764" font-size="14" fill="#B3AEC6">audio over HDMI, wake over CEC</text>
+
+    <rect x="1340" y="800" width="280" height="100" rx="16" fill="#1D1A29" stroke="#6EE7B7" stroke-width="2"/>
+    <text x="1358" y="832" font-size="18" font-weight="700" fill="#F3F1F8">Google Home / Chromecast</text>
+    <g font-size="14" fill="#B3AEC6"><text x="1358" y="856">Cast speaker plays by itself,</text><text x="1358" y="876">fetching audio from the Pi</text><text x="1358" y="896">stream proxy over the LAN</text></g>
   </g>
 
   <!-- ===== LEGEND ===== -->
   <g font-size="15" fill="#C9C4DC">
-    <path d="M40 930H90" stroke="#A78BFA" stroke-width="3" marker-end="url(#av)" fill="none"/><text x="104" y="935">requests and commands</text>
-    <path d="M360 930H410" stroke="#6EE7B7" stroke-width="3" marker-end="url(#am)" fill="none"/><text x="424" y="935">audio</text>
-    <path d="M520 930H570" stroke="#FBBF24" stroke-width="3" marker-end="url(#aa)" fill="none"/><text x="584" y="935">YouTube traffic</text>
-    <path d="M790 930H840" stroke="#A78BFA" stroke-width="3" stroke-dasharray="7 6" marker-end="url(#av)" fill="none"/><text x="854" y="935">planned or optional</text>
+    <path d="M40 1050H90" stroke="#A78BFA" stroke-width="3" marker-end="url(#av)" fill="none"/><text x="104" y="1055">requests and commands</text>
+    <path d="M360 1050H410" stroke="#6EE7B7" stroke-width="3" marker-end="url(#am)" fill="none"/><text x="424" y="1055">audio</text>
+    <path d="M520 1050H570" stroke="#FBBF24" stroke-width="3" marker-end="url(#aa)" fill="none"/><text x="584" y="1055">YouTube traffic</text>
+    <path d="M790 1050H840" stroke="#A78BFA" stroke-width="3" stroke-dasharray="7 6" marker-end="url(#av)" fill="none"/><text x="854" y="1055">planned or optional</text>
   </g>
 </svg>

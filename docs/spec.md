@@ -9,10 +9,13 @@ mobile chat design session, captured here.
 One backend service on the Pi owns all logic. The web UI and MCP server are thin clients of the same HTTP
 API, so YouTube/audio/scheduling logic exists once and clients never disagree on state.
 
-- **Audio engine:** `mpv --idle --no-video --input-ipc-server=/tmp/mpvsocket`, controlled over JSON IPC.
+- **Playback engines:** `Player` talks to one engine at a time, chosen by the active output (`engines.py`, `cast.py`).
+  - *mpv engine* (Bluetooth, HDMI, wired): `mpv --idle --no-video --input-ipc-server=/tmp/mpvsocket`, controlled over JSON IPC, output through PipeWire.
+  - *Cast engine* (Google Home / Chromecast): `pychromecast` tells the speaker to play a URL on the Pi; the speaker fetches it over the LAN through the stream proxy. Pause, seek and volume are Cast commands; a clip's end is enforced by the Pi.
+  - Switching between them mid-track carries on from the same position (`Player.follow_output`); starting a track stops the other engine.
 - **Stream resolution / search:** `yt-dlp` (search by scraping, no API key). Stream URLs are resolved at
   play time, never cached (they expire).
-- **Outputs:** PulseAudio/PipeWire sinks, one active destination at a time.
+- **Outputs:** PulseAudio/PipeWire sinks (Bluetooth, HDMI, wired) or a Cast speaker, one active destination at a time.
 - **Backend:** Python, FastAPI. Persistence in SQLite on the Pi (not in the browser).
 - **Scheduler:** runs inside the backend, independent of any client being open.
 - **Clients:** mobile-first web UI (plain HTML/JS, served by FastAPI); MCP server wrapping the API.
@@ -48,10 +51,12 @@ API, so YouTube/audio/scheduling logic exists once and clients never disagree on
 - "Add to playlist" from any search result or favorite.
 
 ### Destinations
-- Types: `bluetooth`, `hdmi`, `wired`. Friendly names map to sink names in `speakers.json` on the Pi.
+- Types: `bluetooth`, `hdmi`, `wired`, `cast`. Friendly names map to sink names (or, for `cast`, a Cast device name) in `speakers.json` on the Pi.
 - Switching moves any live stream to the new sink without restarting playback.
 - **HDMI:** before routing audio, send a CEC power-on and active-source (input switch) command, wait for
   the TV, then set the HDMI sink as default.
+- **Cast:** no sink and no Bluetooth link; the speaker is found over mDNS and reads audio from the Pi's stream proxy (only the speaker's own address is allowed). Volume and mute set the speaker's own volume.
+- Bluetooth: this Pi keeps only one A2DP speaker connected at a time, so selecting one disconnects the others.
 - One active destination at a time. (Combined multi-speaker sink is a possible later addition.)
 
 ### Schedules
@@ -84,7 +89,6 @@ API, so YouTube/audio/scheduling logic exists once and clients never disagree on
 Optional bearer token via `PI_PLAYER_TOKEN`.
 
 ## Not built yet
-- Web UI (a design exists from the mobile session, not in this repo).
 - MCP server.
 - Queue persistence across Pi reboot, shuffle, offline cache, multiple profiles, history, combined sinks.
 

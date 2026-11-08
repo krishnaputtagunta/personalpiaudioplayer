@@ -134,9 +134,10 @@ active at a time, and audio that is already playing moves over without restartin
 | **Bluetooth** | The Pi connects to the speaker for you when you pick it. The speaker must be on and in range. |
 | **HDMI TV** | The Pi first tries to switch the TV on and select its input (HDMI-CEC), waits a few seconds, then routes audio. The screen shows "Waking TV…". If CEC doesn't work with your TV, turn it on yourself. |
 | **Wired** | The 3.5 mm jack or a USB sound card. Always ready. |
+| **Cast** | A Google Home, Nest or Chromecast on your Wi-Fi. The Pi tells the speaker which audio to play and the speaker fetches it itself, so there is no Bluetooth link to drop. Pause, seek and skip are sent to the speaker; the volume control sets the speaker's own volume. Add it to `speakers.json` as `"type": "cast"` with its Cast name. |
 
-Outputs are defined in `speakers.json` on the Pi (friendly name → hardware sink, plus the Bluetooth address
-or HDMI details). The last chosen output is remembered across restarts.
+Outputs are defined in `speakers.json` on the Pi (friendly name → hardware sink, plus the Bluetooth address,
+HDMI details or Cast name). The last chosen output is remembered across restarts.
 
 ---
 

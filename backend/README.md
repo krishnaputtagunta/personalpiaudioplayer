@@ -9,8 +9,11 @@ table. Needs a real Pi (mpv, PulseAudio/PipeWire, bluez, CEC); there is no mock 
 pi_player/
   main.py       app + lifespan (starts mpv client, scheduler, position saver)
   api.py        all HTTP routes
-  player.py     current track, queue, repeat, sleep timer, resume positions
+  player.py     current track, queue, repeat, sleep timer, resume positions; picks the engine for the output
+  engines.py    MpvEngine: plays through mpv (Bluetooth, HDMI, wired outputs)
+  cast.py       CastEngine: plays on a Google Home / Chromecast (pychromecast); the speaker fetches the audio
   mpv.py        async JSON-IPC client for mpv
+  streamproxy.py  chunking proxy for YouTube audio (mpv on localhost, a Cast speaker over the LAN)
   ytdlp.py      search, URL classification, playlist expansion, stream resolution
   audio.py      speakers (bluetooth/hdmi+CEC/wired), volume via pactl
   scheduler.py  time-of-day schedules
