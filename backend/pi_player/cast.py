@@ -145,7 +145,7 @@ class CastEngine:
             self.on_ended(error)
 
     # ---- transport ----------------------------------------------------------------------
-    
+    @staticmethod
     async def _call(fn, *args, **kwargs):
         """Run a blocking pychromecast call; its errors (timeouts, 'Failed to execute', lost connection) become EngineError."""
         try:
