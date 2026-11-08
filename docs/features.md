@@ -131,15 +131,16 @@ A clip is a tag with an end time. Design: [design-clips.md](design-clips.md).
 | Playlist items reject start/end (entries carry their own ranges) | ✅ | ✅ | – | |
 | Reorder / edit / remove items | – | ✅ | ⬜ | |
 | Search items resolved fresh at run time | ✅ | – | ✅ | Top result looked up on every run |
-| Fires at its time on the chosen days | ⬜ | – | – | The 15-second tick has never been seen firing |
-| Switches to its destination before playing | ⬜ | – | – | Test schedules used the current output |
-| Hard stop after the total duration | ⬜ | – | – | The firing path is untested; see next row |
+| Fires at its time on the chosen days | ✅ | – | – | 2026-11-07: a test schedule set for 18:23 started by itself at 18:23 (first poll 18:23:04) on the Pi; no one pressed anything |
+| Switches to its destination before playing | ✅ | – | – | Real: the output moved from the Nautica (mpv) to the Cast speaker before the clip started (Cast output only; a Bluetooth or HDMI destination not re-tested) |
+| Hard stop after the total duration | ✅ | – | – | Real: 1-minute schedule; the clip ended at 60 s and the schedule closed at its duration, restoring the volume |
 | A manual Stop cancels the pending hard stop (and never kills later playback) | ✅ | – | – | Stopped a schedule, played my own track, it kept playing past the hard-stop time |
 | Busy-player policy (interrupt / skip) | ⬜ | – | – | `PI_PLAYER_SCHEDULE_CONFLICT` |
 | "Run now" | ✅ | ✅ | ✅ | Reports errors (e.g. "nothing to play") instead of failing silently |
 | **Target volume** (set before playing, unmutes, restored when the schedule's time is up) | ✅ | ✅ | ✅ | Pi: set 7% on run, held while idle until the end time, then back; a manual Stop restores at once; a volume you change yourself is never overwritten. Real UI: saved and listed ("vol 10%") |
 | List: sorted by time, end time, "Next: …", item chips | – | ✅ | ⬜ | Next run uses this device's clock |
 | Editor: presets (Every day / Weekdays / Weekends), duration chips with live end time, output pills, Duplicate | – | ✅ | ⬜ | |
+| Schedule to a Cast output (target volume 20, clip 0:30–1:00) | ✅ | – | – | Real, on the Kitchen speaker: switched to Cast, volume 40 → 20, clip played, volume back to 40 at the end. The test schedule was deleted afterwards |
 
 ## Web UI
 | Feature | Pi API | UI mock | UI real | Notes |
@@ -197,7 +198,7 @@ The Kitchen speaker (Google Home Mini, 192.168.4.43) is also a Cast device. A `c
 | Queue skip (next) | ✅ tested on the Pi | |
 | Clip end (play 20–28 s) | ✅ tested on the Pi | the Pi enforces the end (Cast has no "stop at") |
 | Switch speaker while playing (mpv ↔ Cast) | ✅ tested on the Pi | `Player.follow_output` restarts the track at the same position on the new engine (Nautica 9 s → Cast 12 s → Nautica 22 s); only one output plays |
-| Schedule to a Cast output | ⬜ built, not tested | goes through `Audio.select` like any output |
+| Schedule to a Cast output | ✅ tested on the Pi | goes through `Audio.select` like any output |
 | Pause/volume made outside the app ("Hey Google, pause") | ⬜ not tested | the Pi reads the speaker's state |
 | Reconnect after a Pi restart | ⬜ built, not tested | `Audio.restore` reconnects in the background |
 | Cast to the TV Chromecast | ⬜ not tried | |
