@@ -182,3 +182,26 @@ A clip is a tag with an end time. Design: [design-clips.md](design-clips.md).
 - **Nautica SP500** is paired, trusted and listed as `nautica` in `speakers.json`. The "Kitchen speaker" is an old **Google Home**, which has a long-known Bluetooth drop/sleep bug; it may need "Hey Google, connect to Bluetooth" (or a fresh "Hey Google, Bluetooth pairing") to wake.
 - **Not yet retried** with the one-at-a-time fix: AirPods Pro, Echo Dot (earlier failures were most likely this same limit).
 - Restarting PipeWire/WirePlumber re-registers the Bluetooth endpoints; it was done once on 2026-11-07.
+
+## Google Cast output (built 2026-11-07)
+The Kitchen speaker (Google Home Mini, 192.168.4.43) is also a Cast device. A `cast` output tells the speaker to fetch the audio from the Pi over Wi-Fi: no Bluetooth link, so none of its drop/sleep problems. Playback goes through a second engine (`cast.py`) behind the same `Player` (`engines.py` has the mpv one). Configure with `{"id":"cast1","name":"…","type":"cast","cast_name":"<Cast friendly name>"}` in `speakers.json`.
+
+| Feature | Status | Notes |
+|---|---|---|
+| Discover Cast devices (mDNS) | ✅ tested on the Pi | Finds the Home Mini and the Family Room TV Chromecast |
+| Select the Cast output, volume read | ✅ tested on the Pi | |
+| Play, pause, resume | ✅ tested on the Pi | position and duration follow the speaker |
+| Seek (absolute and ±10 s) | ✅ tested on the Pi | |
+| Volume and mute | ✅ tested on the Pi | sets the speaker's own volume, not the Pi's |
+| Natural end of track | ✅ tested on the Pi | goes idle with an empty queue |
+| Queue skip (next) | ✅ tested on the Pi | |
+| Clip end (play 20–28 s) | ✅ tested on the Pi | the Pi enforces the end (Cast has no "stop at") |
+| Switch speaker while playing (mpv ↔ Cast) | ⬜ built, not tested | `Player.follow_output` restarts the track at the same position on the new engine |
+| Schedule to a Cast output | ⬜ built, not tested | goes through `Audio.select` like any output |
+| Pause/volume made outside the app ("Hey Google, pause") | ⬜ not tested | the Pi reads the speaker's state |
+| Reconnect after a Pi restart | ⬜ built, not tested | `Audio.restore` reconnects in the background |
+| Cast to the TV Chromecast | ⬜ not tried | |
+| Mock mode (`?mock=1`) shows a Cast output | ⬜ not done | |
+
+- Audio format: the Cast engine asks yt-dlp for m4a/AAC (`CAST_FORMAT` in `player.py`); the speaker plays the proxy URL `http://<Pi LAN ip>:8000/_stream/<token>`.
+- The service listens on `0.0.0.0:8000`, so the stream proxy only answers localhost (mpv) and the connected Cast speaker's address (`streamproxy.lan_clients`).

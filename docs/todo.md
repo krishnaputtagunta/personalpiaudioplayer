@@ -74,7 +74,7 @@ Full list in [features.md](features.md). Highlights:
 - Real touch long-press on a phone; dragging the progress bar; surviving a reboot.
 
 ## Added 2026-11-07
-- **Cast to Google Home instead of Bluetooth:** the Kitchen speaker is a Google Home (a Cast device). Sending the stream over Wi-Fi (e.g. pychromecast) avoids its Bluetooth sleep/drop bug and can wake it on demand. Would be a new output type next to bluetooth / hdmi / wired.
+- **Cast to Google Home instead of Bluetooth (built 2026-11-07, see docs/features.md):** the Kitchen speaker is a Google Home (a Cast device). Sending the stream over Wi-Fi (e.g. pychromecast) avoids its Bluetooth sleep/drop bug and can wake it on demand. Would be a new output type next to bluetooth / hdmi / wired.
 - **Retry AirPods Pro and Echo Dot** now that only-one-A2DP-speaker is understood (disconnect the other speaker first).
 - **Show "connect" help in the output picker** when a Bluetooth speaker can't be reached (e.g. "wake the speaker or say Hey Google, connect to Bluetooth").
 - **Detect a dead Bluetooth output:** the Google Home can show as "connected" while giving the Pi no audio output (its AVDTP "Start" times out), so the app says it's playing on it while the sound goes to the Pi's headphone jack. Fix seen on 2026-11-07: re-select the speaker (POST /api/speakers/bt1). Idea: if the active output's sink is missing, show a warning in the app and offer to reconnect (or reconnect automatically).
