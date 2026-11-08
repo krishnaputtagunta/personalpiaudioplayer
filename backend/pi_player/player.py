@@ -61,6 +61,10 @@ class Player:
             return
         self._engine = new
         if not self.current:
+            try:
+                await old.stop()  # nothing we know of is playing, but the old engine may still be (see _play_locked)
+            except EngineError:
+                pass
             return
         item = self._item()
         try:
@@ -92,6 +96,11 @@ class Player:
             raise BadRequest("clip end must be after its start")
         engine = self._engine = self.engine
         casting = engine.kind == "cast"
+        # Only one engine may play. mpv can still be playing something this process forgot (e.g. after a restart).
+        try:
+            await (self.mpv_engine if casting else self.cast).stop()
+        except EngineError:
+            pass
         meta, url, info = await ytdlp.resolve_stream(track_id, CAST_FORMAT if casting else "bestaudio/best")
         if info["protocol"] in ("https", "http") and not info["live"]:
             # Read it through the chunking proxy so YouTube doesn't throttle long files (see streamproxy.py).
