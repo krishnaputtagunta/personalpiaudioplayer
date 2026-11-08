@@ -145,6 +145,14 @@ class CastEngine:
             self.on_ended(error)
 
     # ---- transport ----------------------------------------------------------------------
+    
+    async def _call(fn, *args, **kwargs):
+        """Run a blocking pychromecast call; its errors (timeouts, 'Failed to execute', lost connection) become EngineError."""
+        try:
+            return await asyncio.to_thread(fn, *args, **kwargs)
+        except Exception as e:
+            raise EngineError(f"Cast speaker: {e}")
+
     def _need(self):
         if not self._cast:
             raise EngineError("no Cast speaker is connected")
@@ -156,7 +164,7 @@ class CastEngine:
         self._cancel_end()
         self._started.clear()
         self._end = end
-        await asyncio.to_thread(
+        await self._call(
             cast.media_controller.play_media, url, MIME.get(mime or "", mime or "audio/mp4"),
             title=meta.get("title"), thumb=meta.get("thumbnail"), current_time=start if start > 1 else 0,
             autoplay=True, stream_type="BUFFERED",
@@ -185,24 +193,28 @@ class CastEngine:
             if st.player_state == "PLAYING" and st.adjusted_current_time >= end - 0.2:
                 self._end_task = None
                 session = st.media_session_id
-                await asyncio.to_thread(mc.stop)
+                try:
+                    await self._call(mc.stop)
+                except EngineError:
+                    log.warning("could not stop the Cast speaker at the clip end", exc_info=True)
                 self._finished(session, False)
                 return
 
     async def set_pause(self, paused: bool) -> None:
         mc = self._need().media_controller
-        await asyncio.to_thread(mc.pause if paused else mc.play)
+        await self._call(mc.pause if paused else mc.play)
 
     async def seek(self, position: float, relative: bool = False) -> None:
         mc = self._need().media_controller
         if relative:
             position = (mc.status.adjusted_current_time or 0) + position
-        await asyncio.to_thread(mc.seek, max(0.0, position))
+        await self._call(mc.seek, max(0.0, position))
 
     async def stop(self) -> None:
         self._cancel_end()
-        if self._cast:
-            await asyncio.to_thread(self._cast.media_controller.stop)
+        mc = self._cast.media_controller if self._cast else None
+        if mc and mc.status.player_state in ("PLAYING", "PAUSED", "BUFFERING"):  # stop fails when nothing is playing
+            await self._call(mc.stop)
 
     async def position(self) -> float | None:
         if not self._cast:
@@ -231,8 +243,8 @@ class CastEngine:
 
     async def set_volume(self, level: int) -> None:
         cast = self._need()
-        await asyncio.to_thread(cast.set_volume, level / 100)
+        await self._call(cast.set_volume, level / 100)
 
     async def set_muted(self, muted: bool) -> None:
         cast = self._need()
-        await asyncio.to_thread(cast.set_volume_muted, muted)
+        await self._call(cast.set_volume_muted, muted)
