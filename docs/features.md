@@ -196,7 +196,7 @@ The Kitchen speaker (Google Home Mini, 192.168.4.43) is also a Cast device. A `c
 | Natural end of track | ✅ tested on the Pi | goes idle with an empty queue |
 | Queue skip (next) | ✅ tested on the Pi | |
 | Clip end (play 20–28 s) | ✅ tested on the Pi | the Pi enforces the end (Cast has no "stop at") |
-| Switch speaker while playing (mpv ↔ Cast) | ⬜ built, not tested | `Player.follow_output` restarts the track at the same position on the new engine |
+| Switch speaker while playing (mpv ↔ Cast) | ✅ tested on the Pi | `Player.follow_output` restarts the track at the same position on the new engine (Nautica 9 s → Cast 12 s → Nautica 22 s); only one output plays |
 | Schedule to a Cast output | ⬜ built, not tested | goes through `Audio.select` like any output |
 | Pause/volume made outside the app ("Hey Google, pause") | ⬜ not tested | the Pi reads the speaker's state |
 | Reconnect after a Pi restart | ⬜ built, not tested | `Audio.restore` reconnects in the background |
@@ -205,3 +205,4 @@ The Kitchen speaker (Google Home Mini, 192.168.4.43) is also a Cast device. A `c
 
 - Audio format: the Cast engine asks yt-dlp for m4a/AAC (`CAST_FORMAT` in `player.py`); the speaker plays the proxy URL `http://<Pi LAN ip>:8000/_stream/<token>`.
 - The service listens on `0.0.0.0:8000`, so the stream proxy only answers localhost (mpv) and the connected Cast speaker's address (`streamproxy.lan_clients`).
+- Bugs found while testing Cast (fixed): mpv kept playing a song after a `pi-player` restart (the app forgot it) while Cast played too, so starting a track or switching output now stops the other engine; and a Cast `stop` with nothing playing raised an unhandled pychromecast error, so every Cast call now becomes an `EngineError`. Still open: after a restart the app does not adopt a song mpv is still playing.
