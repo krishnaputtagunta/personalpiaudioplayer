@@ -201,7 +201,7 @@ The Kitchen speaker (Google Home Mini, 192.168.4.43) is also a Cast device. A `c
 | Schedule to a Cast output | ✅ tested on the Pi | goes through `Audio.select` like any output |
 | Pause/volume made outside the app ("Hey Google, pause") | ⬜ not tested | the Pi reads the speaker's state |
 | Reconnect after a Pi restart | ⬜ built, not tested | `Audio.restore` reconnects in the background |
-| Cast to the TV Chromecast | ⬜ not tried | |
+| Cast to the TV Chromecast (Family Room TV, `cast_tv`) | ✅ tested on the Pi | 2026-11-09: clip 0:30-0:50 played on the TV with pause, resume and volume (TV volume was 80, set to 15-20, restored to 80). The TV was already on; waking it from standby was not tested |
 | Mock mode (`?mock=1`) shows a Cast output | ⬜ not done | |
 
 - Audio format: the Cast engine asks yt-dlp for m4a/AAC (`CAST_FORMAT` in `player.py`); the speaker plays the proxy URL `http://<Pi LAN ip>:8000/_stream/<token>`.
