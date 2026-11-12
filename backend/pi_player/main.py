@@ -38,8 +38,12 @@ app.include_router(router, prefix="/api")
 app.include_router(stream_router)  # local-only chunking proxy for mpv; outside /api, so no token is needed
 
 
+log = logging.getLogger("pi_player.api")
+
+
 @app.exception_handler(PiPlayerError)
-async def _handle(_: Request, exc: PiPlayerError):
+async def _handle(request: Request, exc: PiPlayerError):
+    log.warning("%s %s -> %s: %s", request.method, request.url.path, exc.status, exc)
     return JSONResponse({"error": str(exc)}, status_code=exc.status)
 
 

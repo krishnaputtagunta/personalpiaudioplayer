@@ -36,6 +36,7 @@ class CastEngine:
         self._end: float | None = None
         self._end_task: asyncio.Task | None = None
         self._loaded_at = 0.0
+        self._last_seen: tuple | None = None
 
     # ---- discovery & connection ---------------------------------------------------------
     def start(self) -> None:
@@ -100,6 +101,7 @@ class CastEngine:
         cast = self._pychromecast.get_chromecast_from_cast_info(info, self._zc)
         cast.wait(timeout=CONNECT_TIMEOUT)
         cast.media_controller.register_status_listener(self)
+        cast.register_connection_listener(self)
         return cast
 
     async def _drop(self) -> None:
@@ -130,8 +132,19 @@ class CastEngine:
         if self._loop:
             self._loop.call_soon_threadsafe(self._media_status, status)
 
+    def load_media_failed(self, queue_item_id, error_code) -> None:
+        log.warning("Cast speaker refused the media (error %s)", error_code)
+
+    def new_connection_status(self, status) -> None:
+        log.info("Cast connection: %s", status.status)
+
     def _media_status(self, status) -> None:
         state = status.player_state
+        seen = (state, status.idle_reason)
+        if seen != self._last_seen:
+            self._last_seen = seen
+            log.info("Cast media status: %s%s (session %s)", state,
+                     f", idle reason {status.idle_reason}" if status.idle_reason else "", status.media_session_id)
         if state in ("PLAYING", "PAUSED", "BUFFERING"):
             self._started.set()
         elif state == "IDLE" and status.idle_reason in ("FINISHED", "ERROR"):
@@ -164,6 +177,8 @@ class CastEngine:
         self._cancel_end()
         self._started.clear()
         self._end = end
+        self._last_seen = None
+        log.info("Cast load: %s (start %.0fs) from %s/...", meta.get("title"), start, url.rsplit("/", 1)[0])
         await self._call(
             cast.media_controller.play_media, url, MIME.get(mime or "", mime or "audio/mp4"),
             title=meta.get("title"), thumb=meta.get("thumbnail"), current_time=start if start > 1 else 0,
@@ -172,6 +187,7 @@ class CastEngine:
         try:
             await asyncio.wait_for(self._started.wait(), START_TIMEOUT)
         except asyncio.TimeoutError:
+            log.warning("Cast speaker did not start within %ss; last media status: %s", START_TIMEOUT, self._last_seen)
             raise EngineError("the Cast speaker did not start playing")
         self._loaded_at = time.monotonic()
         self._ended_session = None
