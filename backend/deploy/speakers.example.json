@@ -7,5 +7,6 @@
    "sink": "alsa_output.platform-107c701400.hdmi.hdmi-stereo", "cec_address": "0"},
   {"id": "jack", "name": "Wired (3.5mm)", "type": "wired",
    "sink": "alsa_output.platform-bcm2835_audio.stereo-fallback"},
-  {"id": "home", "name": "Kitchen speaker (Cast)", "type": "cast", "cast_name": "Kitchen speaker"}
+  {"id": "home", "name": "Kitchen speaker (Cast)", "type": "cast", "cast_name": "Kitchen speaker",
+   "bluetooth_mac": "AA:BB:CC:DD:EE:FF"}
 ]

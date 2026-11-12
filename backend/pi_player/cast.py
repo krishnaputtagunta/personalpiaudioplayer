@@ -9,7 +9,7 @@ import asyncio
 import logging
 import socket
 import time
-from typing import Callable
+from typing import Awaitable, Callable
 
 from .errors import EngineError
 
@@ -17,6 +17,7 @@ log = logging.getLogger(__name__)
 
 CONNECT_TIMEOUT = 12
 START_TIMEOUT = 25
+DEFAULT_RECEIVER = "CC1AD845"  # Cast "Default Media Receiver", the app that plays a URL
 END_POLL = 0.4
 MIME = {"m4a": "audio/mp4", "mp4": "audio/mp4", "webm": "audio/webm", "opus": "audio/ogg", "mp3": "audio/mpeg"}
 
@@ -37,6 +38,7 @@ class CastEngine:
         self._end_task: asyncio.Task | None = None
         self._loaded_at = 0.0
         self._last_seen: tuple | None = None
+        self.before_load: Callable[[], Awaitable[None]] | None = None  # set by Audio: free the speaker from Bluetooth
 
     # ---- discovery & connection ---------------------------------------------------------
     def start(self) -> None:
@@ -174,11 +176,17 @@ class CastEngine:
     async def load(self, url: str, start: float, end: float | None, meta: dict | None = None, mime: str | None = None) -> None:
         cast = self._need()
         meta = meta or {}
+        if self.before_load:
+            await self.before_load()
         self._cancel_end()
         self._started.clear()
         self._end = end
         self._last_seen = None
         log.info("Cast load: %s (start %.0fs) from %s/...", meta.get("title"), start, url.rsplit("/", 1)[0])
+        if cast.app_id != DEFAULT_RECEIVER:
+            # e.g. "Bluetooth Audio": that app ignores LOAD, so start the media receiver first
+            log.info("Cast speaker is running %r; launching the media receiver", cast.app_display_name)
+            await self._call(cast.start_app, DEFAULT_RECEIVER)
         await self._call(
             cast.media_controller.play_media, url, MIME.get(mime or "", mime or "audio/mp4"),
             title=meta.get("title"), thumb=meta.get("thumbnail"), current_time=start if start > 1 else 0,

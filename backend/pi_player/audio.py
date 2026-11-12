@@ -42,6 +42,7 @@ class Audio:
         self.cast = cast
         self.active_id: str | None = db.kv_get("active_speaker")
         self.on_output_change: Callable[[], Awaitable[None]] | None = None  # set by Player: move playback to the new engine
+        cast.before_load = self._free_cast_bluetooth
         self.waking: str | None = None  # speaker id currently being woken (HDMI)
         self._volume = 100
         self._muted = False
@@ -146,6 +147,7 @@ class Audio:
 
     async def _select_cast(self, spk: dict) -> dict:
         """Cast has no sink: the speaker pulls audio from the Pi, so we only connect and let it through the proxy."""
+        await self._release_cast_bluetooth(spk)
         name = self._cast_name(spk)
         try:
             await self.cast.connect(name)
@@ -279,3 +281,20 @@ class Audio:
             await self.refresh_volume()
         except Exception as e:
             log.warning("could not reconnect Cast speaker: %s", e)
+
+    async def _release_cast_bluetooth(self, spk: dict) -> None:
+        """A Google Home that is also connected to the Pi over Bluetooth switches to its "Bluetooth Audio" app, which
+        ignores Cast playback commands (the load just never starts). So let go of the Bluetooth link first.
+        `bluetooth_mac` on the cast entry in speakers.json names that same speaker's Bluetooth address."""
+        mac = spk.get("bluetooth_mac")
+        if not mac:
+            return
+        rc, out, _ = await run("bluetoothctl", "info", mac)
+        if rc == 0 and "Connected: yes" in out:
+            log.info("disconnecting %s from Bluetooth so Cast can play", spk["name"])
+            await run("bluetoothctl", "disconnect", mac, timeout=15)
+            await asyncio.sleep(3)  # the speaker leaves its Bluetooth Audio app
+
+    async def _free_cast_bluetooth(self) -> None:
+        if self.active_id and self.is_cast:
+            await self._release_cast_bluetooth(self._get(self.active_id))
