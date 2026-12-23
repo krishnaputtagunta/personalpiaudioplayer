@@ -31,6 +31,15 @@ const fmt = (s) => {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
 };
+// "5 min ago" from the server's UTC timestamp (SQLite: YYYY-MM-DD HH:MM:SS).
+const ago = (utc) => {
+  const s = (Date.now() - new Date(String(utc).replace(' ', 'T') + 'Z')) / 1000;
+  if (isNaN(s)) return '';
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return `${Math.floor(s / 86400)} d ago`;
+};
 function parseTime(str) {
   const p = String(str).trim().split(':');
   if (!p.length || p.length > 3 || p.some((x) => !/^\d+(\.\d+)?$/.test(x))) return NaN;
@@ -79,7 +88,7 @@ async function run(fn) {
 }
 async function refreshLists() {
   try {
-    await Promise.all([loadFavs(), loadPlaylists(), loadClips(), loadSchedules()]);
+    await Promise.all([loadFavs(), loadPlaylists(), loadClips(), loadSchedules(), loadHistory()]);
     if (S.tab !== "search" && S.tab !== "help") renderMain();
   } catch {}
 }
@@ -88,7 +97,7 @@ async function refreshLists() {
 const T = {}; // track metadata by id, filled as tracks are rendered
 const S = {
   tab: 'search', libTab: 'tracks', np: null, npAt: 0, loading: null, tags: {},
-  results: null, clips: [], clipsStale: true, favs: [], favMap: new Map(), playlists: [], schedules: [], speakers: [],
+  results: null, clips: [], clipsStale: true, history: [], favs: [], favMap: new Map(), playlists: [], schedules: [], speakers: [],
   choiceId: null, drag: null, npOpen: false, speakerPending: null,
 };
 const curTrack = () => (S.np && S.np.state !== 'idle' ? S.np.track : null);
@@ -103,15 +112,23 @@ async function poll() {
     const prev = curTrack();
     S.np = await api('GET', '/now-playing'); S.npAt = performance.now();
     const cur = curTrack();
-    if (cur && (!prev || prev.id !== cur.id)) { T[cur.id] = { ...T[cur.id], ...cur }; loadTags(cur.id); }
+    if (cur && (!prev || prev.id !== cur.id)) { T[cur.id] = { ...T[cur.id], ...cur }; loadTags(cur.id); refreshHistory(); }
   } catch (e) { /* offline; keep last state */ }
   update();
+}
+// A new track started: it is now at the top of the history.
+function refreshHistory() {
+  loadHistory().then(() => { if (S.tab === 'library' && S.libTab === 'recent') renderMain(); }).catch(() => {});
 }
 async function loadFavs() { const d = await api('GET', '/favorites'); S.favs = d.favorites; S.favMap = new Map(S.favs.map((f) => [f.id, f])); S.favs.forEach((f) => (T[f.id] = { ...T[f.id], ...f })); }
 async function loadPlaylists() { S.playlists = (await api('GET', '/playlists')).playlists; }
 async function loadClips() {
   S.clips = (await api('GET', '/clips')).clips; S.clipsStale = false;
   S.clips.forEach((c) => (T[c.id] = { ...T[c.id], id: c.id, title: c.title, channel: c.channel, duration: c.duration, thumbnail: c.thumbnail }));
+}
+async function loadHistory() {
+  S.history = (await api('GET', '/history')).history;
+  S.history.forEach((t) => (T[t.id] = { ...T[t.id], ...t }));
 }
 async function loadSchedules() { S.schedules = (await api('GET', '/schedules')).schedules; }
 async function loadSpeakers() { S.speakers = (await api('GET', '/speakers')).speakers; }
@@ -127,12 +144,13 @@ function trackRow(t, ctx) {
   const isCur = cur && cur.id === t.id;
   const fav = S.favMap.get(t.id);
   const resume = ctx === 'fav' && fav && fav.saved_position > 5 ? ` · resume at ${fmt(fav.saved_position)}` : '';
+  const when = ctx === 'recent' && t.played_at ? ` · ${ago(t.played_at)}` : '';
   const choice = ctx === 'fav' && S.choiceId === t.id && fav && fav.saved_position > 5
     ? `<div class="choice"><button class="btn primary sm" data-a="resume" data-id="${esc(t.id)}">Resume at ${fmt(fav.saved_position)}</button>
        <button class="btn sm" data-a="restart" data-id="${esc(t.id)}">Start over</button></div>` : '';
   return `<div class="row${isCur ? ' current' : ''}" data-id="${esc(t.id)}" data-ctx="${ctx}" style="--h:${hue(t.id)}">
     ${artHtml(t)}<div class="meta"><div class="t">${esc(t.title)}</div>
-    <div class="s">${esc(t.channel)}${t.duration ? ' · ' + fmt(t.duration) : ''}${resume}</div></div>
+    <div class="s">${esc(t.channel)}${t.duration ? ' · ' + fmt(t.duration) : ''}${resume}${when}</div></div>
     <button class="iconbtn sm ${fav ? 'on' : ''}" data-star="${esc(t.id)}" aria-label="${fav ? 'Remove favorite' : 'Add favorite'}">${ic(fav ? 'starf' : 'star')}</button></div>${choice}`;
 }
 
@@ -147,12 +165,16 @@ function renderMain() {
       ? `<div class="banner"><div><b>${esc(r.title)}</b><small>Playlist · ${r.results.length} tracks</small></div>
          <button class="btn primary sm" data-a="import">Import</button></div>` : '') + r.results.map((t) => trackRow(t, 'search')).join('');
   } else if (S.tab === 'library') {
-    const seg = `<div class="seg"><button data-lib="tracks" class="${S.libTab === 'tracks' ? 'on' : ''}">Tracks</button><button data-lib="clips" class="${S.libTab === 'clips' ? 'on' : ''}">Clips</button><button data-lib="playlists" class="${S.libTab === 'playlists' ? 'on' : ''}">Playlists</button></div>`;
+    const seg = `<div class="seg"><button data-lib="tracks" class="${S.libTab === 'tracks' ? 'on' : ''}">Tracks</button><button data-lib="clips" class="${S.libTab === 'clips' ? 'on' : ''}">Clips</button><button data-lib="playlists" class="${S.libTab === 'playlists' ? 'on' : ''}">Playlists</button><button data-lib="recent" class="${S.libTab === 'recent' ? 'on' : ''}">Recent</button></div>`;
     if (S.libTab === 'tracks') {
       m.innerHTML = seg + (S.favs.length ? S.favs.map((t) => trackRow(t, 'fav')).join('') : `<div class="empty">Star a track to keep it here.<br>Long-press any track for more options.</div>`);
     } else if (S.libTab === 'clips') {
       m.innerHTML = seg + (S.clips.length ? S.clips.map(clipRow).join('')
         : `<div class="empty">Clips are portions of a track.<br>Add a tag with an end time (Tags → End) to make one.</div>`);
+    } else if (S.libTab === 'recent') {
+      m.innerHTML = seg + (S.history.length
+        ? `<button class="btn sm" data-a="clearhistory" style="margin:2px 0 10px">Clear history</button>` + S.history.map((t) => trackRow(t, 'recent')).join('')
+        : `<div class="empty">Tracks you play show up here, newest first.<br>Each track is listed once.</div>`);
     } else {
       m.innerHTML = seg + `<button class="btn sm" data-a="newplaylist" style="margin:2px 0 10px">${ic('plus', 18)}&nbsp;New playlist</button>` +
         (S.playlists.length ? S.playlists.map((p) => `<div class="row" data-pl="${p.id}"><div class="art" style="--h:${hue('pl' + p.id)}"></div>
@@ -843,6 +865,7 @@ mainEl.addEventListener('click', (e) => {
   if (lib) {
     S.libTab = lib.dataset.lib; renderMain();
     if (S.libTab === 'clips' && S.clipsStale) run(async () => { await loadClips(); renderMain(); });
+    if (S.libTab === 'recent') run(async () => { await loadHistory(); renderMain(); });
     return;
   }
   const jump = e.target.closest('[data-jump]');
@@ -856,6 +879,7 @@ mainEl.addEventListener('click', (e) => {
     if (act === 'resume' || act === 'restart') { const f = S.favMap.get(a.dataset.id); S.choiceId = null; renderMain(); return playTrack(T[a.dataset.id], act === 'resume' ? f.saved_position : 0); }
     if (act === 'import') return importPlaylist();
     if (act === 'newplaylist') return promptSheet('New playlist', 'Name').then((name) => name && run(async () => { await api('POST', '/playlists', { name, tracks: [] }); await loadPlaylists(); renderMain(); }));
+    if (act === 'clearhistory') return confirmSheet('Clear play history?', 'Clear').then((ok) => ok && run(async () => { await api('DELETE', '/history'); S.history = []; renderMain(); }));
     if (act === 'plmenu') return playlistMenu(a.dataset.pl);
     if (act === 'clipmenu') return clipMenu(findClip(a.dataset.clip));
     if (act === 'newsched') return scheduleSheet(null);

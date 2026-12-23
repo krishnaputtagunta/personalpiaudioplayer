@@ -80,7 +80,8 @@ function renderHelp() {
       You can type the time yourself (like <code>1:23</code>), so the track doesn’t need to be playing. Add an <b>End</b> time and the tag becomes a <b>clip</b>: it plays only that portion, then stops or moves on. Clips are listed under <i>Favorites → Clips</i>.</p>
     <div class="tagrow" data-demo><span class="tagchip"><b>2:05</b>The sax solo</span><span class="tagchip"><b>12:34</b>Skip to here</span><span class="tagchip"><b>41:10</b>Best part</span></div>
     <p class="lead" style="margin-top:14px"><b>Playlists</b> are named, ordered lists. Create one from the queue (<i>Save as playlist</i>), from a track’s menu (<i>Add to playlist…</i>),
-      or by pasting a YouTube playlist link in Search. Tap a playlist to play it from the start. Use <span class="iconbtn sm" style="display:inline-grid;vertical-align:middle">${ic('more', 20)}</span> to edit, rename or delete.</p>`);
+      or by pasting a YouTube playlist link in Search. Tap a playlist to play it from the start. Use <span class="iconbtn sm" style="display:inline-grid;vertical-align:middle">${ic('more', 20)}</span> to edit, rename or delete.</p>
+    <p class="lead" style="margin-top:14px"><b>Recent</b> (Favorites → Recent) lists the last 20 tracks you played, newest first. A track you play again moves to the top instead of appearing twice. Tap one to play it, star it to keep it, or <i>Clear history</i> to empty the list.</p>`);
 
   const clipTrackBar = (extra = '') => `<div class="cliptl" data-demo><div class="cliptl-bar">
       <div class="m-tick" style="left:14%"></div><div class="cband" style="left:38%;width:12%"><span>Clip</span></div>${extra}</div>

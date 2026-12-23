@@ -38,10 +38,17 @@
   const fail = (status, error) => { const e = new Error(error); e.status = status; throw e; };
   const pos = () => (st.current ? (st.paused ? st.offset : st.offset + (Date.now() - st.startedAt) / 1000) : null);
 
+  // Same rules as the Pi: each track once, newest first, last 20 kept.
+  const utc = (msAgo = 0) => new Date(Date.now() - msAgo).toISOString().slice(0, 19).replace('T', ' ');
+  function addHistory(meta) {
+    st.history = [{ ...meta, played_at: utc() }, ...st.history.filter((h) => h.id !== meta.id)].slice(0, 20);
+  }
+  st.history = [CATALOG[3], CATALOG[0], CATALOG[1]].map((t, i) => ({ ...t, played_at: utc((i + 1) * 40 * 60000) }));
   function startTrack(t, start = 0, end = null) {
     const { start: _s, end: _e, ...meta } = t;
     st.current = meta; st.clip = end != null ? { start, end } : null;
     st.offset = start; st.startedAt = Date.now(); st.paused = false;
+    addHistory(meta);
   }
   const itemRange = (t) => [t.start || 0, t.end ?? null];
   const asItem = () => (st.clip ? { ...st.current, start: st.clip.start, end: st.clip.end } : st.current);
@@ -133,6 +140,8 @@
     if (b.position > t.duration || (end || 0) > t.duration) fail(400, `time is past the end of the track (${Math.round(t.duration)}s)`);
     const tag = { id: st.seq.tag++, track_id: m[1], position: b.position, end_position: end, description: b.description || '' }; st.tags.push(tag); return tag;
   });
+  R('GET', '/history', () => ({ history: st.history }));
+  R('DELETE', '/history', () => { st.history = []; return { ok: true }; });
   R('GET', '/clips', () => ({ clips: st.tags.filter((g) => g.end_position != null).map((g) => ({ tag_id: g.id, start: g.position, end: g.end_position, description: g.description, ...byId(g.track_id) })) }));
   R('DELETE', '/tags/(\\d+)', (m) => { st.tags = st.tags.filter((t) => t.id !== +m[1]); return { ok: true }; });
 
