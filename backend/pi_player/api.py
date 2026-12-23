@@ -5,6 +5,7 @@ import hmac
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from . import config, ytdlp
+from .db import HISTORY_LIMIT
 from .errors import BadRequest, NotFound
 from .schemas import (
     FavoriteIn, MuteIn, NameIn, PlaylistImportIn, PlaylistIn, PlaylistTracksIn, PositionIn,
@@ -251,6 +252,18 @@ async def add_tag(track_id: str, body: TagIn):
 async def list_clips():
     """All clips (tags with an end time) across tracks, each with its track metadata."""
     return {"clips": db.list_clips()}
+
+
+@router.get("/history")
+async def list_history(limit: int = HISTORY_LIMIT):
+    """Recently played tracks, newest first, each track once."""
+    return {"history": db.list_history(max(1, min(limit, 100)))}
+
+
+@router.delete("/history")
+async def clear_history():
+    db.clear_history()
+    return {"ok": True}
 
 
 @router.delete("/tags/{tag_id}")

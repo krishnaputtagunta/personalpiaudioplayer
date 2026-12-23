@@ -113,6 +113,7 @@ class Player:
         self.db.upsert_track(meta)
         await engine.load(url, start, end, meta, info["ext"])
         self.current = meta
+        self.db.add_history(meta["id"])
         self.clip = {"start": start, "end": end} if end is not None else None
         return meta
 

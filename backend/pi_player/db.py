@@ -1,4 +1,4 @@
-"""SQLite persistence: tracks cache, favorites, tags, playlists, schedules, key/value state."""
+"""SQLite persistence: tracks cache, favorites, tags, playlists, schedules, play history, key/value state."""
 from __future__ import annotations
 
 import json
@@ -37,9 +37,15 @@ CREATE TABLE IF NOT EXISTS schedules (
     enabled INTEGER NOT NULL DEFAULT 1, time TEXT NOT NULL, days TEXT NOT NULL,
     duration_min INTEGER NOT NULL, destination_id TEXT, items TEXT NOT NULL, volume INTEGER
 );
+CREATE TABLE IF NOT EXISTS history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    track_id TEXT NOT NULL UNIQUE REFERENCES tracks(id) ON DELETE CASCADE,
+    played_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 """
 
 TRACK_COLS = ("id", "title", "channel", "duration", "thumbnail")
+HISTORY_LIMIT = 20  # recently played tracks kept (each track once)
 
 
 class Database:
@@ -126,6 +132,26 @@ class Database:
 
     def set_favorite_position(self, track_id: str, position: float | None) -> None:
         self._exec("UPDATE favorites SET saved_position = ? WHERE track_id = ?", (position, track_id))
+
+    # ---- history -----------------------------------------------------------------------
+    def add_history(self, track_id: str) -> None:
+        """Record that a track started playing. Each track appears once: playing it again moves it to the top."""
+        with self.lock:
+            self.conn.execute("DELETE FROM history WHERE track_id = ?", (track_id,))
+            self.conn.execute("INSERT INTO history(track_id) VALUES(?)", (track_id,))
+            self.conn.execute(
+                "DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY id DESC LIMIT ?)", (HISTORY_LIMIT,)
+            )
+            self.conn.commit()
+
+    def list_history(self, limit: int = HISTORY_LIMIT) -> list[dict]:
+        return self._all(
+            "SELECT t.*, h.played_at FROM history h JOIN tracks t ON t.id = h.track_id ORDER BY h.id DESC LIMIT ?",
+            (limit,),
+        )
+
+    def clear_history(self) -> None:
+        self._exec("DELETE FROM history")
 
     # ---- tags ---------------------------------------------------------------------------
     def list_tags(self, track_id: str) -> list[dict]:
