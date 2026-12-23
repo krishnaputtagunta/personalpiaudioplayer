@@ -105,6 +105,10 @@ Add to playlist…, Edit tags for this track…, Delete clip**.
 **Good to know.** A clip always starts at its start; resume positions apply to full tracks only. Seeks on YouTube
 streams can land about a second off, so clips aren't frame-exact. The Help tab has a Clips section with pictures.
 
+### Recent (play history)
+
+**Favorites → Recent** lists the last 20 tracks you played, newest first, with how long ago ("5 min ago"). Each track appears once: playing it again moves it to the top instead of adding a duplicate. A clip counts as its track. Tap a row to play it, star it to keep it, hold it for the usual menu, or **Clear history** to empty the list. It is kept on the Pi, so every phone sees the same list and it survives restarts.
+
 ## 5. Playlists
 
 Named, ordered lists of tracks (**Favorites → Playlists**).

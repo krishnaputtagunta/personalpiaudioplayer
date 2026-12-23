@@ -69,6 +69,17 @@ Columns:
 | Tap a tag to play from that point | ⬜ | ✅ | ⬜ | |
 | Tag a favorite without playing it | ⬜ | ✅ | ⬜ | |
 
+## Play history (built 2026-12-23)
+The last 20 tracks played, each once (replaying moves it to the top). Favorites → Recent.
+
+| Feature | Pi API | UI mock | UI real | Notes |
+|---|---|---|---|---|
+| Table, newest first, no duplicates, capped at 20 | ✅ | ✅ | – | DB logic tested on the Pi with a temp database: 25 plays kept 20, replaying a track moved it to the top once, `limit` and clear worked |
+| `GET /history`, `DELETE /history` | ✅ | ✅ | – | Pi: empty list, clear returned 200 |
+| Recent tab: list with "5 min ago", tap to play, star, menu | – | ✅ | ⬜ | Mock in the browser pane at phone width: new plays move to the top, a replay stays one row, a search result appears too |
+| Clear history (confirm sheet) | ✅ | ✅ | ⬜ | |
+| A real play is recorded (`Player._play_locked`) | ⬜ | – | ⬜ | One line after the engine loads; not yet seen on a real play (needs sound) |
+
 ## Clips (portions of a track)
 A clip is a tag with an end time. Design: [design-clips.md](design-clips.md).
 

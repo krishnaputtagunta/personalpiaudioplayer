@@ -45,6 +45,10 @@ API, so YouTube/audio/scheduling logic exists once and clients never disagree on
   (manual `m:ss` entry, validated against duration). Tapping a tag plays the track from that point.
 - Tags are keyed by video id, shared across search results, favorites and the deck.
 
+### History
+- The last 20 tracks that started playing, each once: playing a track again moves it to the top (no duplicates). A clip counts as its track. Stored in SQLite, so it survives restarts.
+- `GET /history?limit=` (newest first, with `played_at` in UTC), `DELETE /history` clears it. The web UI shows it under Favorites → Recent.
+
 ### Playlists
 - Named, ordered, editable (add / remove / reorder) after saving. No per-track resume state.
 - Playing a playlist replaces the queue and starts track 1.
@@ -82,6 +86,7 @@ API, so YouTube/audio/scheduling logic exists once and clients never disagree on
 | Modes | `POST /repeat`, `GET/POST /volume`, `POST /mute`, `POST/DELETE /sleep` |
 | Speakers | `GET /speakers`, `POST /speakers/{id}` |
 | Favorites | `GET /favorites`, `PUT/DELETE /favorites/{id}`, `POST /favorites/{id}/position` |
+| History | `GET /history?limit=`, `DELETE /history` |
 | Tags | `GET/POST /tracks/{id}/tags`, `DELETE /tags/{tag_id}` |
 | Playlists | `GET/POST /playlists`, `GET/PATCH/DELETE /playlists/{id}`, `PUT /playlists/{id}/tracks`, `POST /playlists/{id}/tracks`, `POST /playlists/{id}/play` |
 | Schedules | `GET/POST /schedules`, `PUT/DELETE /schedules/{id}`, `POST /schedules/{id}/run` |
