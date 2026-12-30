@@ -13,8 +13,9 @@ adds an entry here under the commit's date.
 - Changing output while a track was **paused** started it again on the new output. The paused state now carries over,
   so the track stays paused. A track you stopped was never affected, because stopping clears it.
 - The first attempt loaded the new track already paused, and YouTube's stream then failed with HTTP 403 through the
-  proxy, so the switch timed out. The track now loads playing and is paused once it is ready, so it may give a very
-  short sound before it pauses.
+  proxy, so the switch timed out. The track now loads playing and is paused once it is ready. Output is muted during
+  that load (the mpv or Cast speaker mute only, not the output's own mute) and restored afterwards, so there is no
+  audible start.
 
 ### Added
 - Project `README.md` with the feature list, setup, a warning about the default lack of a password, and links to the

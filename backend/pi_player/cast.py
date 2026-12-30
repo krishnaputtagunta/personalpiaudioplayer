@@ -188,18 +188,27 @@ class CastEngine:
             # e.g. "Bluetooth Audio": that app ignores LOAD, so start the media receiver first
             log.info("Cast speaker is running %r; launching the media receiver", cast.app_display_name)
             await self._call(cast.start_app, DEFAULT_RECEIVER)
-        await self._call(
-            cast.media_controller.play_media, url, MIME.get(mime or "", mime or "audio/mp4"),
-            title=meta.get("title"), thumb=meta.get("thumbnail"), current_time=start if start > 1 else 0,
-            autoplay=True, stream_type="BUFFERED",  # load playing, then pause (same as mpv; see MpvEngine.load)
-        )
-        try:
-            await asyncio.wait_for(self._started.wait(), START_TIMEOUT)
-        except asyncio.TimeoutError:
-            log.warning("Cast speaker did not start within %ss; last media status: %s", START_TIMEOUT, self._last_seen)
-            raise EngineError("the Cast speaker did not start playing")
+        # Load playing and pause once it is up (same as MpvEngine.load). For a paused carry-over the speaker is muted
+        # for the load, and its previous mute state is put back afterwards.
+        was_muted = bool((self.volume() or (0, False))[1])
         if paused:
-            await self._call(cast.media_controller.pause)
+            await self._call(cast.set_volume_muted, True)
+        try:
+            await self._call(
+                cast.media_controller.play_media, url, MIME.get(mime or "", mime or "audio/mp4"),
+                title=meta.get("title"), thumb=meta.get("thumbnail"), current_time=start if start > 1 else 0,
+                autoplay=True, stream_type="BUFFERED",
+            )
+            try:
+                await asyncio.wait_for(self._started.wait(), START_TIMEOUT)
+            except asyncio.TimeoutError:
+                log.warning("Cast speaker did not start within %ss; last media status: %s", START_TIMEOUT, self._last_seen)
+                raise EngineError("the Cast speaker did not start playing")
+            if paused:
+                await self._call(cast.media_controller.pause)
+        finally:
+            if paused:
+                await self._call(cast.set_volume_muted, was_muted)
         self._loaded_at = time.monotonic()
         self._ended_session = None
         if end is not None:
