@@ -232,4 +232,5 @@ The Kitchen speaker (Google Home Mini, 192.168.4.43) is also a Cast device. A `c
 ## Paused track stays paused when the output changes (2026-12-30)
 - **Bug:** changing output while a track was paused started it playing on the new output. Fixed in `Player.follow_output`, which passes the paused state through `engine.load`.
 - **Found while fixing:** a load that starts already paused made YouTube's stream fail with HTTP 403 through the proxy. Both engines now load playing and pause once the file is ready, so a short sound can occur before the pause.
+- **Silent load:** the load is muted (mpv's mute, or the speaker's mute on Cast) and the previous mute state is restored after the pause. Tested with outputs already muted, so the unmuted-to-unmuted restore is checked by code only.
 - **Tested on the Pi (muted, no sound):** Kitchen (Cast) → clip played, paused at 35.9 s → switched to the wired jack → still paused at 35.9 s → resumed at 40 s → stopped. A switch that is not paused also carries over cleanly.
