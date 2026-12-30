@@ -8,10 +8,24 @@ description: Deploy, check, run and debug the Pi Player backend on the Raspberry
 The Windows host has no Python and none may be run here (for now). Everything executes on the Pi (`kppi1`)
 over ssh. See `CLAUDE.md` for the standing rules.
 
-## How code gets to the Pi
-There is no GitHub or other remote. The Pi hosts its own git server:
+## Changelog (keep it current)
+`CHANGELOG.md` at the repo root is the project history, newest first, grouped by date. Every commit that changes
+behaviour, config, the API, the UI or the docs must add an entry to it in the same commit:
+- Put it under the commit's date (`date +%F`, or the date the user gives), in the section for that date, creating the
+  section if needed, newest date first.
+- Use the Keep a Changelog headings: `### Added`, `### Changed`, `### Fixed`, `### Removed`, `### Documentation`.
+- One line per change, in plain words, ending with the short commit hash once the commit exists. For a change that
+  is part of the same commit, the hash can be left off.
+- Do not record secrets, device addresses or other personal details.
 
-- Remote `pi` = `ssh://pi/home/krishna/repos/pidev.git` (a **bare** repo on the Pi, history only).
+## How code gets to the Pi
+Two remotes:
+
+- `origin` = `https://github.com/krishnaputtagunta/personalpiaudioplayer.git` (public GitHub). Push with
+  `git push origin main` when the user asks for a GitHub push.
+- `pi` = the Pi's own git server (below). This is the deploy path.
+
+- Remote `pi` = `ssh://pi/home/krishna/repos/pidev.git` (a **bare** repo on the Pi, deploys on push).
 - `pi` is an ssh alias in `~/.ssh/config`: `192.168.4.24`, user `krishna`, key `~/.ssh/id_rsa`.
 - `~/repos/pidev.git/hooks/post-receive` runs on every push:
   `git --work-tree=/home/krishna/projects/pidev --git-dir=/home/krishna/repos/pidev.git checkout -f main`

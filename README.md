@@ -58,4 +58,5 @@ you trust, or set `PI_PLAYER_TOKEN`. Don't forward the port to the internet.
 | [docs/features.md](docs/features.md) | What has been tested, on real hardware or in the mock, and what has not |
 | [docs/spec.md](docs/spec.md) | Design and HTTP API |
 | [docs/todo.md](docs/todo.md) | Ideas and future work |
+| [CHANGELOG.md](CHANGELOG.md) | Every change since the start, newest first |
 | [CLAUDE.md](CLAUDE.md) | Working rules for developing this with Claude Code |
