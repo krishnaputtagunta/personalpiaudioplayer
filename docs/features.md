@@ -252,5 +252,5 @@ Tested on the Pi with a separate instance and a silent mpv, using files made wit
 | Delete by age, keeping the one playing; favorites and playlists cleaned too | ✅ | File ages were set back 8 days |
 | Delete a file, including while it plays | ✅ | |
 | File served to a Cast speaker (`/_stream`, ranges) | ✅ | HTTP only; not yet played on a real Cast speaker ⬜ |
-| Files tab, Delete file menu, Help section | ⬜ | Script syntax checked only |
-| The Shortcut on a real iPhone, from WhatsApp | ⬜ | |
+| Files tab, Delete file menu, Help section | ✅ | Checked in the demo (`?mock=1`) at phone width and desktop; the real app not yet opened in the browser |
+| The Shortcut on a real iPhone, from WhatsApp | ✅ | Works (user, 2026-12-30). Setup steps are in Help → Send from iPhone |
