@@ -67,7 +67,9 @@ class Player:
                 pass
             return
         item = self._item()
+        paused = False
         try:
+            paused = (await old.status())["state"] == "paused"  # a paused track stays paused on the new output
             pos = await old.position()
             await old.stop()
         except EngineError:
@@ -75,7 +77,7 @@ class Player:
         start, end = self._range(item)
         try:
             async with self._lock:
-                await self._play_locked(item["id"], max(start, pos or 0.0), end)
+                await self._play_locked(item["id"], max(start, pos or 0.0), end, paused=paused)
         except Exception as e:
             log.warning("could not carry playback over to the new output: %s", e)
             self.current = self.clip = None
@@ -91,7 +93,7 @@ class Player:
         async with self._lock:
             return await self._play_locked(track_id, start, end)
 
-    async def _play_locked(self, track_id: str, start: float, end: float | None) -> dict:
+    async def _play_locked(self, track_id: str, start: float, end: float | None, paused: bool = False) -> dict:
         if end is not None and end <= start:
             raise BadRequest("clip end must be after its start")
         engine = self._engine = self.engine
@@ -111,7 +113,7 @@ class Player:
                 base = f"http://{ip}:{config.PORT}" if ip else None
             url = await streamproxy.register(url, info["headers"], base) or url
         self.db.upsert_track(meta)
-        await engine.load(url, start, end, meta, info["ext"])
+        await engine.load(url, start, end, meta, info["ext"], paused=paused)
         self.current = meta
         self.db.add_history(meta["id"])
         self.clip = {"start": start, "end": end} if end is not None else None

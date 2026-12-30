@@ -39,9 +39,10 @@ class MpvEngine:
             if reason in ("eof", "error") and self.on_ended:
                 self.on_ended(reason == "error")
 
-    async def load(self, url: str, start: float, end: float | None, meta: dict | None = None, mime: str | None = None) -> None:
+    async def load(self, url: str, start: float, end: float | None, meta: dict | None = None, mime: str | None = None,
+                   paused: bool = False) -> None:
         self._loaded.clear()
-        await self.mpv.set("pause", False)
+        await self.mpv.set("pause", paused)
         # mpv stops the file at `end` with reason "eof", so a clip ends like a short track.
         # Always (re)set it so a previous clip's end never leaks into the next track.
         await self.mpv.set("end", f"{end:.2f}" if end is not None else "none")

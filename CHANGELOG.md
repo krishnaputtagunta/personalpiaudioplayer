@@ -9,6 +9,10 @@ adds an entry here under the commit's date.
 
 ## 2026-12-30
 
+### Fixed
+- Changing output while a track was **paused** started it again on the new output. The paused state now carries over,
+  so the track stays paused. A track you stopped was never affected, because stopping clears it.
+
 ### Added
 - Project `README.md` with the feature list, setup, a warning about the default lack of a password, and links to the
   docs (`7cdc73f`).

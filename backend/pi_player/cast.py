@@ -173,7 +173,8 @@ class CastEngine:
             raise EngineError("no Cast speaker is connected")
         return self._cast
 
-    async def load(self, url: str, start: float, end: float | None, meta: dict | None = None, mime: str | None = None) -> None:
+    async def load(self, url: str, start: float, end: float | None, meta: dict | None = None, mime: str | None = None,
+                   paused: bool = False) -> None:
         cast = self._need()
         meta = meta or {}
         if self.before_load:
@@ -190,7 +191,7 @@ class CastEngine:
         await self._call(
             cast.media_controller.play_media, url, MIME.get(mime or "", mime or "audio/mp4"),
             title=meta.get("title"), thumb=meta.get("thumbnail"), current_time=start if start > 1 else 0,
-            autoplay=True, stream_type="BUFFERED",
+            autoplay=not paused, stream_type="BUFFERED",
         )
         try:
             await asyncio.wait_for(self._started.wait(), START_TIMEOUT)
