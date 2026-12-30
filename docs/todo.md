@@ -78,3 +78,6 @@ Full list in [features.md](features.md). Highlights:
 - **Retry AirPods Pro and Echo Dot** now that only-one-A2DP-speaker is understood (disconnect the other speaker first).
 - **Show "connect" help in the output picker** when a Bluetooth speaker can't be reached (e.g. "wake the speaker or say Hey Google, connect to Bluetooth").
 - **Detect a dead Bluetooth output:** the Google Home can show as "connected" while giving the Pi no audio output (its AVDTP "Start" times out), so the app says it's playing on it while the sound goes to the Pi's headphone jack. Fix seen on 2026-11-07: re-select the speaker (POST /api/speakers/bt1). Idea: if the active output's sink is missing, show a warning in the app and offer to reconnect (or reconnect automatically).
+
+## Future enhancements (added 2026-12-30)
+- **Share a YouTube link from the phone:** a second shortcut (or widening the existing one) that accepts URLs, so the YouTube app's Share → *Send to Pi* plays the video on the current output. Needs a small endpoint that reuses the YouTube play path. The current file shortcut does not accept links; sharing from YouTube likely won't show it at all.
