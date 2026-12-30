@@ -60,7 +60,7 @@ Several people add songs during a listening party. Brainstormed, **not started**
 ## Known problems to revisit
 - **TV wake over CEC:** the LG TV never answers on CEC even with SIMPLINK on (parked). Try another cable/port, or a smart plug.
 - **AirPods Pro:** connect only as a mono headset (no A2DP) after a clean re-pair; needs the Bluetooth/PipeWire investigation.
-- **Intermittent first-play stall** (~25 s "Loading…" once, not reproduced). Possibly related to the throttling now fixed; the access log lives in `journalctl _SYSTEMD_USER_UNIT=pi-player.service` (plain `--user` shows nothing).
+- **Intermittent first-play stall** (~25 s "Loading…"): cause found and fixed 2026-12-30, bad YouTube stream URLs (see `docs/features.md`).
 - **Pi power and heat:** past under-voltage/throttling flags and ~73 °C; use a proper 5 V / 3 A supply and a heatsink or fan.
 - **No access control:** anyone on the LAN can control the Pi until `PI_PLAYER_TOKEN` is set.
 - Per-device volume can drift when a Bluetooth speaker's own buttons change it (the app now re-reads it every few seconds).

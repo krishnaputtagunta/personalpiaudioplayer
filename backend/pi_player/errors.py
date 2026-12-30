@@ -22,6 +22,11 @@ class YtdlpError(PiPlayerError):
     status = 502
 
 
+class StreamRefused(PiPlayerError):
+    """YouTube handed out a stream URL that it won't serve in full; resolve a new one."""
+    status = 502
+
+
 class AudioError(PiPlayerError):
     status = 409
 

@@ -11,9 +11,11 @@ from .audio import Audio
 from .cast import CastEngine
 from .db import Database
 from .engines import MpvEngine
-from .errors import BadRequest, EngineError, NotFound, PlayerError
+from .errors import BadRequest, EngineError, NotFound, PlayerError, StreamRefused
 
 log = logging.getLogger(__name__)
+
+STREAM_ATTEMPTS = 4  # each takes ~3.5 s; with ~20% bad URLs, four in a row is about 1 play in 600
 
 Repeat = Literal["off", "one", "queue"]
 POSITION_SAVE_INTERVAL = 5
@@ -103,21 +105,32 @@ class Player:
             await (self.mpv_engine if casting else self.cast).stop()
         except EngineError:
             pass
-        meta, url, info = await ytdlp.resolve_stream(track_id, CAST_FORMAT if casting else "bestaudio/best")
-        if info["protocol"] in ("https", "http") and not info["live"]:
-            # Read it through the chunking proxy so YouTube doesn't throttle long files (see streamproxy.py).
-            # A Cast speaker can't reach localhost, so it gets the Pi's LAN address instead.
-            base = None
-            if casting:
-                ip = self.cast.local_ip(self.cast.device_name or "")
-                base = f"http://{ip}:{config.PORT}" if ip else None
-            url = await streamproxy.register(url, info["headers"], base) or url
+        meta, url, info = await self._open_stream(track_id, casting)
         self.db.upsert_track(meta)
         await engine.load(url, start, end, meta, info["ext"], paused=paused)
         self.current = meta
         self.db.add_history(meta["id"])
         self.clip = {"start": start, "end": end} if end is not None else None
         return meta
+
+    async def _open_stream(self, track_id: str, casting: bool) -> tuple[dict, str, dict]:
+        """Resolve a playable URL, asking YouTube for a new one when it hands out a bad one (see streamproxy.register)."""
+        for attempt in range(1, STREAM_ATTEMPTS + 1):
+            meta, url, info = await ytdlp.resolve_stream(track_id, CAST_FORMAT if casting else "bestaudio/best")
+            if info["protocol"] not in ("https", "http") or info["live"]:
+                return meta, url, info
+            # Read it through the chunking proxy so YouTube doesn't throttle long files (see streamproxy.py).
+            # A Cast speaker can't reach localhost, so it gets the Pi's LAN address instead.
+            base = None
+            if casting:
+                ip = self.cast.local_ip(self.cast.device_name or "")
+                base = f"http://{ip}:{config.PORT}" if ip else None
+            try:
+                return meta, await streamproxy.register(url, info["headers"], base) or url, info
+            except StreamRefused as e:
+                log.warning("%s: %s, attempt %s of %s", track_id, e, attempt, STREAM_ATTEMPTS)
+                if attempt == STREAM_ATTEMPTS:
+                    raise
 
     def current_item(self) -> dict | None:
         """The playing track as a queue/playlist item, keeping its clip range."""

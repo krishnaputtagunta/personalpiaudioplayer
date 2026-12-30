@@ -42,9 +42,8 @@ class MpvEngine:
     async def load(self, url: str, start: float, end: float | None, meta: dict | None = None, mime: str | None = None,
                    paused: bool = False) -> None:
         self._loaded.clear()
-        # Load playing and pause once the file is up: loading with pause already set makes the YouTube stream fail
-        # (HTTP 403 through the proxy), so a paused carry-over to another output never started. To keep that start
-        # silent, mpv's own mute is set for the load and cleared after the pause (the output's mute is not touched).
+        # For a paused carry-over: load playing and pause once the file is up. mpv's own mute keeps that start silent;
+        # it is cleared after the pause, and the output's mute is not touched.
         if paused:
             await self.mpv.set("mute", True)
         try:

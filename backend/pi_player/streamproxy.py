@@ -18,6 +18,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 
 from . import config
+from .errors import StreamRefused
 
 log = logging.getLogger(__name__)
 
@@ -49,10 +50,16 @@ def _prune() -> None:
 async def register(url: str, headers: dict | None = None, base: str | None = None) -> str | None:
     """Return a URL that serves `url` in chunks, or None if it can't be proxied (caller plays `url`).
 
-    `base` is the address the client reaches us on: localhost for mpv (default), the Pi's LAN address for a Cast speaker."""
+    `base` is the address the client reaches us on: localhost for mpv (default), the Pi's LAN address for a Cast speaker.
+
+    Raises StreamRefused for a bad URL. Some of the URLs YouTube hands out (about 1 in 5, measured 2026-12-30) serve
+    only the first ~1 MiB and answer 403 for the rest, for as long as they live. Retrying the same URL never helps, but
+    a newly resolved one usually works. Asking for the last byte tells them apart before anything plays."""
     headers = {k: v for k, v in (headers or {}).items() if k.lower() not in ("range", "accept-encoding")}
     try:
         r = await _http().get(url, headers={**headers, "Range": "bytes=0-0"})
+        if r.status_code == 403:
+            raise StreamRefused("YouTube refused the audio stream (403)")
     except httpx.HTTPError as e:
         log.warning("stream probe failed, playing direct: %s", e)
         return None
@@ -60,6 +67,13 @@ async def register(url: str, headers: dict | None = None, base: str | None = Non
     if r.status_code != 206 or not total.isdigit():
         log.warning("stream does not support ranges (http %s), playing direct", r.status_code)
         return None
+    try:
+        last = await _http().get(url, headers={**headers, "Range": f"bytes={int(total) - 1}-{int(total) - 1}"})
+    except httpx.HTTPError as e:
+        log.warning("stream end check failed, using the stream anyway: %s", e)
+    else:
+        if last.status_code == 403:
+            raise StreamRefused("YouTube refused the audio stream (403 past the first part)")
     _prune()
     token = secrets.token_urlsafe(16)
     _streams[token] = {

@@ -148,7 +148,7 @@ Grouped by how urgent they are. Full lists live in `docs/todo.md` and `docs/feat
   Cast output, and waking it from standby is untested.
 - **AirPods Pro** pair only as a headset (no music profile). Probably the one-speaker limit. Not retried.
 - **Echo Dot** went silent after a reset, likely the speaker itself. Not retried.
-- **Intermittent first-play stall** (about 25 s "Loading…", seen once, not reproduced).
+- **Intermittent first-play stall** (~25 s "Loading…"): cause found and fixed 2026-12-30, bad YouTube stream URLs (see `docs/features.md`).
 - **Pi power and heat:** the Pi has shown under-voltage and throttling flags and runs near 70–75 °C. Use a proper
   5 V / 3 A supply and a heatsink or fan. Check with `vcgencmd get_throttled` and `vcgencmd measure_temp`.
 - **No access control:** anyone on the LAN can control the Pi until `PI_PLAYER_TOKEN` is set.

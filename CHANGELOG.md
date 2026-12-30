@@ -12,8 +12,10 @@ adds an entry here under the commit's date.
 ### Fixed
 - Changing output while a track was **paused** started it again on the new output. The paused state now carries over,
   so the track stays paused. A track you stopped was never affected, because stopping clears it.
-- The first attempt loaded the new track already paused, and YouTube's stream then failed with HTTP 403 through the
-  proxy, so the switch timed out. The track now loads playing and is paused once it is ready. Output is muted during
+- **Some plays failed or sat on "Loading…" for 25 s (HTTP 403).** Some of the stream URLs YouTube gives out (3 of 14
+  when measured) serve only the first ~1 MiB and refuse the rest for good. The player now checks the end of the stream
+  before playing and gets a new URL if it is refused, up to 4 times.
+- A paused track carried to a new output loads playing and is paused once it is ready. Output is muted during
   that load and its previous mute state is restored afterwards, so there is no audible start. On mpv this is mpv's
   own mute; on Cast it is the speaker's mute.
 
