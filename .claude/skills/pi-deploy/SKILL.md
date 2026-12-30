@@ -18,6 +18,12 @@ behaviour, config, the API, the UI or the docs must add an entry to it in the sa
   is part of the same commit, the hash can be left off.
 - Do not record secrets, device addresses or other personal details.
 
+## Resume notes (keep current)
+`docs/RESUME.md` is the handover for a new session or machine. Update it in the same commit when a change affects:
+the setup or the remotes, what runs on the Pi, the working rules, an open item (close it or add it), or a gotcha
+worth remembering. Keep private device details (addresses, Bluetooth MACs, the user's email) out of it, because the
+repo is public.
+
 ## How code gets to the Pi
 Two remotes:
 

@@ -1,5 +1,7 @@
 # Pi Player — working rules
 
+**Resuming in a new session or on another machine: read `docs/RESUME.md` first.** It has the setup, the open items and what is running.
+
 Spec: `docs/spec.md`. Backend: `backend/` (FastAPI). Target runtime is a Raspberry Pi (`kppi1`).
 
 ## Do not run Python on the Windows host (for now)
