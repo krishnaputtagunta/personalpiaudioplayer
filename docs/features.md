@@ -234,3 +234,9 @@ The Kitchen speaker (Google Home Mini, 192.168.4.43) is also a Cast device. A `c
 - **Correction:** the HTTP 403s seen while testing this were first blamed on loading already paused. They were bad YouTube URLs (next section). Both engines still load playing, muted, and pause once ready, which works.
 - **Silent load:** the load is muted (mpv's mute, or the speaker's mute on Cast) and the previous mute state is restored after the pause. Tested with outputs already muted, so the unmuted-to-unmuted restore is checked by code only.
 - **Tested on the Pi (muted, no sound):** Kitchen (Cast) → clip played, paused at 35.9 s → switched to the wired jack → still paused at 35.9 s → resumed at 40 s → stopped. A switch that is not paused also carries over cleanly.
+
+## Bad YouTube stream URLs, HTTP 403 (fixed 2026-12-30)
+- **Symptom:** a play failed with 502, or sat on "Loading…" for 25 s and gave up. Trying again usually worked.
+- **Cause:** about 1 in 5 of the stream URLs YouTube gives out serve only the first ~1 MiB and answer 403 for the rest, for good. Waiting 35 s did not help, and the proxy's retries reused the same URL. The `android_vr` client was refused every time; `tv,web_embedded` did not resolve.
+- **Fix:** `streamproxy.register` asks for the last byte before playing and raises `StreamRefused` on 403; `Player._open_stream` then resolves a new URL, up to 4 attempts. Each extra attempt adds about 4 s.
+- **Tested on the Pi (no sound):** 30 stream opens, 6 hit a bad URL first, all 30 ended with a stream that was served. ✅ Not yet seen on a play through a speaker. ⬜
