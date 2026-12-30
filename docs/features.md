@@ -228,3 +228,8 @@ The Kitchen speaker (Google Home Mini, 192.168.4.43) is also a Cast device. A `c
 
 ## Beats Studio³ headphones (2026-11-22)
 - Paired and trusted as `kp beats` ("KP Beats Headphone"). Selecting it from the app failed with `409 sink ... is not available` because the `sink` in `speakers.json` had colons (`bluez_output.2C:82:17:F1:DB:66`); PipeWire names Bluetooth sinks with underscores (`bluez_output.2C_82_17_F1_DB_66`). Fixed in the Pi's config, then selecting it connected with the `a2dp-sink` profile. **Tip:** copy the sink name from `pactl list short sinks` (only the part before the trailing `.1`).
+
+## Paused track stays paused when the output changes (2026-12-30)
+- **Bug:** changing output while a track was paused started it playing on the new output. Fixed in `Player.follow_output`, which passes the paused state through `engine.load`.
+- **Found while fixing:** a load that starts already paused made YouTube's stream fail with HTTP 403 through the proxy. Both engines now load playing and pause once the file is ready, so a short sound can occur before the pause.
+- **Tested on the Pi (muted, no sound):** Kitchen (Cast) → clip played, paused at 35.9 s → switched to the wired jack → still paused at 35.9 s → resumed at 40 s → stopped. A switch that is not paused also carries over cleanly.
