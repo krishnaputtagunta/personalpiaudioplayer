@@ -191,13 +191,15 @@ class CastEngine:
         await self._call(
             cast.media_controller.play_media, url, MIME.get(mime or "", mime or "audio/mp4"),
             title=meta.get("title"), thumb=meta.get("thumbnail"), current_time=start if start > 1 else 0,
-            autoplay=not paused, stream_type="BUFFERED",
+            autoplay=True, stream_type="BUFFERED",  # load playing, then pause (same as mpv; see MpvEngine.load)
         )
         try:
             await asyncio.wait_for(self._started.wait(), START_TIMEOUT)
         except asyncio.TimeoutError:
             log.warning("Cast speaker did not start within %ss; last media status: %s", START_TIMEOUT, self._last_seen)
             raise EngineError("the Cast speaker did not start playing")
+        if paused:
+            await self._call(cast.media_controller.pause)
         self._loaded_at = time.monotonic()
         self._ended_session = None
         if end is not None:

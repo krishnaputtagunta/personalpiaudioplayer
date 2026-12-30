@@ -42,7 +42,9 @@ class MpvEngine:
     async def load(self, url: str, start: float, end: float | None, meta: dict | None = None, mime: str | None = None,
                    paused: bool = False) -> None:
         self._loaded.clear()
-        await self.mpv.set("pause", paused)
+        # Load playing and pause once the file is up: loading with pause already set makes the YouTube stream fail
+        # (HTTP 403 through the proxy), so a paused carry-over to another output never started.
+        await self.mpv.set("pause", False)
         # mpv stops the file at `end` with reason "eof", so a clip ends like a short track.
         # Always (re)set it so a previous clip's end never leaks into the next track.
         await self.mpv.set("end", f"{end:.2f}" if end is not None else "none")
@@ -53,6 +55,8 @@ class MpvEngine:
             raise PlayerError("timed out loading the audio stream")
         if start > 1:
             await self.mpv.command("seek", start, "absolute")
+        if paused:
+            await self.mpv.set("pause", True)
 
     async def set_pause(self, paused: bool) -> None:
         await self.mpv.set("pause", paused)
