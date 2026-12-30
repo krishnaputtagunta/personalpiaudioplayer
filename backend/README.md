@@ -27,8 +27,8 @@ scripts/smoke_test.sh
 ```bash
 sudo apt install python3-venv mpv ffmpeg bluez pulseaudio pulseaudio-module-bluetooth cec-utils
 # (on current Raspberry Pi OS, PipeWire + pipewire-pulse also works; `pactl` is what matters)
-# requirements.txt also installs Deno into the venv: yt-dlp needs a JavaScript runtime for YouTube.
-# The backend picks up the venv's yt-dlp and Deno automatically (see config.py).
+# The backend picks up the venv's yt-dlp automatically. A JavaScript runtime for yt-dlp (Deno) is optional and off
+# by default, because it slows every play; see PI_PLAYER_YTDLP_ARGS in config.py.
 
 cd ~/projects/pidev/backend
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
@@ -52,7 +52,7 @@ Set the Pi's timezone (`sudo raspi-config` → Localisation) — schedules use l
 
 ```bash
 bash scripts/smoke_test.sh                  # http://localhost:8000, plays real audio
-journalctl --user -u pi-player -f           # logs
+journalctl _SYSTEMD_USER_UNIT=pi-player.service -f    # logs
 ```
 
 Interactive API docs at `http://<pi>:8000/docs`.
