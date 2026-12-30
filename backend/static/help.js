@@ -13,7 +13,7 @@ function renderHelp() {
   const step = (n, title, text, visual) => `<div class="step"><span class="num">${n}</span><div><b>${title}</b><p>${text}</p>${visual || ''}</div></div>`;
 
   const chips = [['start', 'Quick start'], ['gestures', 'Gestures'], ['np', 'Now Playing'], ['fav', 'Favorites & tags'], ['clips', 'Clips'], ['queue', 'Queue & repeat'],
-    ['out', 'Outputs'], ['sched', 'Schedules'], ['icons', 'Icons'], ['tips', 'Troubleshooting']]
+    ['send', 'Send from iPhone'], ['out', 'Outputs'], ['sched', 'Schedules'], ['icons', 'Icons'], ['tips', 'Troubleshooting']]
     .map(([k, l]) => `<button class="hchip" data-jump="${k}">${l}</button>`).join('');
 
   const start = sec('start', 'Quick start', `
@@ -145,6 +145,18 @@ function renderHelp() {
     </div>
     <p class="lead">Repeat <b>one</b> loops the current track. Repeat <b>queue</b> keeps cycling through the whole queue.</p>`);
 
+  const send = sec('send', 'Send a file from iPhone', `
+    <p class="lead">Play an audio file from WhatsApp (or Files, Voice Memos, Mail…) on the Pi from the iPhone’s <b>Share</b> menu. Set it up once in Apple’s <b>Shortcuts</b> app:</p>
+    ${step(1, 'New shortcut', 'Open Shortcuts, tap <b>+</b>, and name it <b>Send to Pi</b>. Open its details (the <b>ⓘ</b> button) and turn on <b>Show in Share Sheet</b>.')}
+    ${step(2, 'Choose what it accepts', 'At the top of the shortcut, tap the list of input types. Clear it, then select <b>Files</b> and <b>Media</b>.')}
+    ${step(3, 'Add “Get Contents of URL”', `Set the URL to<br><code style="user-select:all;-webkit-user-select:all;word-break:break-all">${esc(location.origin)}/api/files</code><br>Show its options, set <b>Method</b> to POST and <b>Request Body</b> to Form. Add a field of type <b>File</b>, with the key <code>file</code> and the value <b>Shortcut Input</b>.`)}
+    ${step(4, 'Show the answer', 'Add <b>Get Dictionary Value</b> and set its key to <code>message</code>. Then add <b>Show Notification</b> with that value.')}
+    <p class="lead"><b>To use it:</b> in WhatsApp, hold the audio, then <i>Forward</i> → the share icon → <b>Send to Pi</b>. The first time, allow the shortcut to use your local network. Your iPhone must be on the same Wi-Fi as the Pi.</p>
+    <ul class="bul">
+      <li>It plays right away on the current output. To queue it instead, add <code>?play=last</code> to the end of the URL.</li>
+      <li>Files are listed under <b>Favorites → Files</b>. Each one is deleted ${S.fileDays} days after it arrives, even if you starred it. To delete one sooner, hold it and choose <i>Delete file</i>.</li>
+    </ul>`);
+
   const out = sec('out', 'Outputs (speakers & TV)', `
     <p class="lead">Tap the speaker chip at the top (or the speaker icon in Now Playing) to choose where sound goes. Only one output is active at a time, and playing audio moves over without restarting.</p>
     <div class="demo" data-demo>
@@ -192,5 +204,5 @@ function renderHelp() {
     <p class="lead">${MOCK ? 'You are in <b>demo mode</b>: everything is fake and nothing makes sound. <a href="./" style="color:var(--accent)">Leave demo mode</a>.'
       : 'Want to practice without sound or changing anything? <button class="btn sm" data-a="mockhelp" style="margin-left:4px">Open demo mode</button>'}</p>`);
 
-  return `<div class="help"><div class="hchips">${chips}</div>${start}${gestures}${np}${fav}${clips}${queue}${out}${sched}${icons}${tips}</div>`;
+  return `<div class="help"><div class="hchips">${chips}</div>${start}${gestures}${np}${fav}${clips}${queue}${send}${out}${sched}${icons}${tips}</div>`;
 }

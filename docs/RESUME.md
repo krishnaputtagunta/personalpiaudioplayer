@@ -137,6 +137,7 @@ Grouped by how urgent they are. Full lists live in `docs/todo.md` and `docs/feat
 - **Nautica** volume was changed outside the app (it reads 23%, not 43%). Check it when used.
 
 ### Just built, not yet tested on real audio
+- **Send from iPhone (2026-12-30):** tested on the Pi with a silent instance. Open: the Shortcut itself on an iPhone, a file on a Cast speaker, and a look at the Files tab in a browser.
 - **Play history:** a real play should add an entry. Play one track on any output and confirm it appears under
   Favorites → Recent. The UI and API were tested in the mock and on the API.
 - **Cast:** schedules to a Cast output are tested. Still open: reconnect after a Pi restart, and pausing or changing

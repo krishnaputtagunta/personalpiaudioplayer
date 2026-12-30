@@ -109,6 +109,10 @@ streams can land about a second off, so clips aren't frame-exact. The Help tab h
 
 **Favorites → Recent** lists the last 20 tracks you played, newest first, with how long ago ("5 min ago"). Each track appears once: playing it again moves it to the top instead of adding a duplicate. A clip counts as its track. Tap a row to play it, star it to keep it, hold it for the usual menu, or **Clear history** to empty the list. It is kept on the Pi, so every phone sees the same list and it survives restarts.
 
+### Files (sent from your phone)
+
+Share an audio file from WhatsApp, or any iPhone app, to the **Send to Pi** shortcut and it plays on the current output. **Favorites → Files** lists what you sent and when each will be deleted: 7 days after it arrived, even if starred. Hold a file and choose **Delete file** to remove it sooner. Help → *Send from iPhone* has the one-time setup.
+
 ## 5. Playlists
 
 Named, ordered lists of tracks (**Favorites → Playlists**).

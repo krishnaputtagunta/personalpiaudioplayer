@@ -8,10 +8,11 @@ from typing import Literal
 
 from . import config, streamproxy, ytdlp
 from .audio import Audio
-from .cast import CastEngine
+from .cast import MIME, CastEngine
 from .db import Database
 from .engines import MpvEngine
 from .errors import BadRequest, EngineError, NotFound, PlayerError, StreamRefused
+from .files import CLEANUP_INTERVAL, Files, is_file
 
 log = logging.getLogger(__name__)
 
@@ -25,8 +26,8 @@ CAST_FORMAT = "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio/best"
 
 
 class Player:
-    def __init__(self, mpv: MpvEngine, cast: CastEngine, audio: Audio, db: Database):
-        self.mpv_engine, self.cast, self.audio, self.db = mpv, cast, audio, db
+    def __init__(self, mpv: MpvEngine, cast: CastEngine, audio: Audio, db: Database, files: Files):
+        self.mpv_engine, self.cast, self.audio, self.db, self.files = mpv, cast, audio, db, files
         self._engine = self.engine  # the engine playback is currently on
         self.current: dict | None = None
         self.clip: dict | None = None  # {"start", "end"} while a clip (portion) is playing
@@ -115,22 +116,50 @@ class Player:
 
     async def _open_stream(self, track_id: str, casting: bool) -> tuple[dict, str, dict]:
         """Resolve a playable URL, asking YouTube for a new one when it hands out a bad one (see streamproxy.register)."""
+        # A Cast speaker can't reach localhost, so it gets the Pi's LAN address instead.
+        base = None
+        if casting:
+            ip = self.cast.local_ip(self.cast.device_name or "")
+            base = f"http://{ip}:{config.PORT}" if ip else None
+        if is_file(track_id):
+            path = self.files.path(track_id)
+            ext = path.suffix[1:]
+            url = str(path)
+            if casting:
+                if not base:
+                    raise EngineError("the Cast speaker is not reachable")
+                url = streamproxy.register_file(url, MIME.get(ext, "application/octet-stream"), base)
+            return self.db.get_track(track_id), url, {"ext": ext, "protocol": "file", "live": False, "headers": {}}
         for attempt in range(1, STREAM_ATTEMPTS + 1):
             meta, url, info = await ytdlp.resolve_stream(track_id, CAST_FORMAT if casting else "bestaudio/best")
             if info["protocol"] not in ("https", "http") or info["live"]:
                 return meta, url, info
             # Read it through the chunking proxy so YouTube doesn't throttle long files (see streamproxy.py).
-            # A Cast speaker can't reach localhost, so it gets the Pi's LAN address instead.
-            base = None
-            if casting:
-                ip = self.cast.local_ip(self.cast.device_name or "")
-                base = f"http://{ip}:{config.PORT}" if ip else None
             try:
                 return meta, await streamproxy.register(url, info["headers"], base) or url, info
             except StreamRefused as e:
                 log.warning("%s: %s, attempt %s of %s", track_id, e, attempt, STREAM_ATTEMPTS)
                 if attempt == STREAM_ATTEMPTS:
                     raise
+
+    # ---- files sent from a phone --------------------------------------------------------
+    def _drop_from_queue(self, track_ids: list[str]) -> None:
+        self.queue = [t for t in self.queue if t["id"] not in track_ids]
+
+    async def delete_file(self, track_id: str) -> None:
+        self.files.path(track_id)  # 404 if it isn't there
+        if self.current and self.current["id"] == track_id:
+            await self.stop()
+        self.files.delete(track_id)
+        self._drop_from_queue([track_id])
+
+    async def file_cleanup_loop(self) -> None:
+        while True:
+            try:
+                self._drop_from_queue(self.files.cleanup(keep=self.current["id"] if self.current else None))
+            except Exception:
+                log.exception("file cleanup failed")
+            await asyncio.sleep(CLEANUP_INTERVAL)
 
     def current_item(self) -> dict | None:
         """The playing track as a queue/playlist item, keeping its clip range."""

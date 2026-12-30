@@ -109,6 +109,13 @@ class Database:
     def get_track(self, track_id: str) -> dict | None:
         return self._one("SELECT * FROM tracks WHERE id = ?", (track_id,))
 
+    def delete_track(self, track_id: str) -> None:
+        """Forget a track everywhere (favorites, tags and history go with it through their foreign keys)."""
+        with self.lock:
+            self.conn.execute("DELETE FROM playlist_items WHERE track_id = ?", (track_id,))
+            self.conn.execute("DELETE FROM tracks WHERE id = ?", (track_id,))
+            self.conn.commit()
+
     # ---- favorites ----------------------------------------------------------------------
     def list_favorites(self) -> list[dict]:
         return self._all(

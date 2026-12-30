@@ -25,6 +25,7 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(services.player.position_loop()),
         asyncio.create_task(services.scheduler.loop()),
         asyncio.create_task(services.audio.restore()),
+        asyncio.create_task(services.player.file_cleanup_loop()),
     ]
     yield
     for t in tasks:
@@ -44,7 +45,7 @@ log = logging.getLogger("pi_player.api")
 @app.exception_handler(PiPlayerError)
 async def _handle(request: Request, exc: PiPlayerError):
     log.warning("%s %s -> %s: %s", request.method, request.url.path, exc.status, exc)
-    return JSONResponse({"error": str(exc)}, status_code=exc.status)
+    return JSONResponse({"error": str(exc), "message": str(exc)}, status_code=exc.status)
 
 
 class RevalidatingStatic(StaticFiles):

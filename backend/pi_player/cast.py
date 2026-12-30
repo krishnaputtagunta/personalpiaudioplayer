@@ -19,7 +19,8 @@ CONNECT_TIMEOUT = 12
 START_TIMEOUT = 25
 DEFAULT_RECEIVER = "CC1AD845"  # Cast "Default Media Receiver", the app that plays a URL
 END_POLL = 0.4
-MIME = {"m4a": "audio/mp4", "mp4": "audio/mp4", "webm": "audio/webm", "opus": "audio/ogg", "mp3": "audio/mpeg"}
+MIME = {"m4a": "audio/mp4", "mp4": "audio/mp4", "webm": "audio/webm", "opus": "audio/ogg", "mp3": "audio/mpeg",
+        "ogg": "audio/ogg", "aac": "audio/aac", "wav": "audio/wav", "flac": "audio/flac"}
 
 
 class CastEngine:

@@ -9,6 +9,14 @@ adds an entry here under the commit's date.
 
 ## 2026-12-30
 
+### Added
+- **Send an audio file from the iPhone share sheet** (for example a podcast from WhatsApp). An Apple Shortcut posts it to
+  the new `POST /api/files`; the Pi saves it, plays it on the current output and lists it under **Favorites → Files**.
+  `?play=next`, `last` or `no` queues or just saves it. Setup steps are in the Help tab.
+- Sent files are **deleted 7 days after they arrive** (checked hourly; `PI_PLAYER_FILE_DAYS`), along with their
+  favorites, tags, history and playlist entries. The file that is playing is kept until the next check.
+- New dependency: `python-multipart`.
+
 ### Fixed
 - Changing output while a track was **paused** started it again on the new output. The paused state now carries over,
   so the track stays paused. A track you stopped was never affected, because stopping clears it.

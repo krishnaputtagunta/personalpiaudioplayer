@@ -49,6 +49,13 @@ API, so YouTube/audio/scheduling logic exists once and clients never disagree on
 - The last 20 tracks that started playing, each once: playing a track again moves it to the top (no duplicates). A clip counts as its track. Stored in SQLite, so it survives restarts.
 - `GET /history?limit=` (newest first, with `played_at` in UTC), `DELETE /history` clears it. The web UI shows it under Favorites → Recent.
 
+### Files sent from a phone
+- `POST /files?play=now|next|last|no` takes a form file field or the bare file as the body. The reply's `message` is meant for the sender. `GET /files` lists them, `DELETE /files/{id}` removes one.
+- Stored as `<track id>.<ext>` in `~/.cache/pi-audio/files` (not `/tmp`, which is RAM on the Pi). The id starts with `file_`; title and duration are a normal `tracks` row, so queue, history, tags and Cast work unchanged.
+- `ffprobe` decides the type from the content, with an allow-list of audio formats. Playlist formats are refused because they can point at other files or addresses. Largest file 500 MB.
+- Age is the arrival time. An hourly task deletes files older than `PI_PLAYER_FILE_DAYS` (7), and everything that refers to them, except the one playing.
+- mpv opens the file directly; a Cast speaker fetches it from `/_stream/<token>`.
+
 ### Playlists
 - Named, ordered, editable (add / remove / reorder) after saving. No per-track resume state.
 - Playing a playlist replaces the queue and starts track 1.
@@ -87,6 +94,7 @@ API, so YouTube/audio/scheduling logic exists once and clients never disagree on
 | Speakers | `GET /speakers`, `POST /speakers/{id}` |
 | Favorites | `GET /favorites`, `PUT/DELETE /favorites/{id}`, `POST /favorites/{id}/position` |
 | History | `GET /history?limit=`, `DELETE /history` |
+| Files | `GET /files`, `POST /files?play=`, `DELETE /files/{id}` |
 | Tags | `GET/POST /tracks/{id}/tags`, `DELETE /tags/{tag_id}` |
 | Playlists | `GET/POST /playlists`, `GET/PATCH/DELETE /playlists/{id}`, `PUT /playlists/{id}/tracks`, `POST /playlists/{id}/tracks`, `POST /playlists/{id}/play` |
 | Schedules | `GET/POST /schedules`, `PUT/DELETE /schedules/{id}`, `POST /schedules/{id}/run` |

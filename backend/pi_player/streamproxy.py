@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import re
 import secrets
 import time
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from . import config
 from .errors import StreamRefused
@@ -83,6 +84,14 @@ async def register(url: str, headers: dict | None = None, base: str | None = Non
     return f"{base or f'http://127.0.0.1:{config.PORT}'}/_stream/{token}"
 
 
+def register_file(path: str, mime: str, base: str) -> str:
+    """Return a URL that serves a file on the Pi, for a Cast speaker (mpv just opens the file)."""
+    _prune()
+    token = secrets.token_urlsafe(16)
+    _streams[token] = {"path": path, "at": time.monotonic(), "mime": mime}
+    return f"{base}/_stream/{token}"
+
+
 @router.api_route("/_stream/{token}", methods=["GET", "HEAD"])
 async def stream(token: str, request: Request):
     if request.client is None or request.client.host not in ("127.0.0.1", "::1", *lan_clients):
@@ -90,6 +99,10 @@ async def stream(token: str, request: Request):
     s = _streams.get(token)
     if not s:
         raise HTTPException(404, "unknown stream")
+    if "path" in s:
+        if not os.path.exists(s["path"]):
+            raise HTTPException(404, "the file was deleted")
+        return FileResponse(s["path"], media_type=s["mime"])  # handles Range and HEAD itself
     size = s["size"]
     start, end, status = 0, size - 1, 200
 

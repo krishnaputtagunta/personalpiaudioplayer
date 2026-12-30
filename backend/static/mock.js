@@ -13,7 +13,11 @@
     ['mk000000009', 'A Very Long Title That Should Wrap onto Two Lines to Test the Layout Properly', 'Long Name Channel With Many Words', 254],
     ['mk000000010', 'Podcast: How Raspberry Pi Changed Hobby Computing', 'Maker Talk', 3720],
   ].map(([id, title, channel, duration]) => ({ id, title, channel, duration, thumbnail: null }));
-  const byId = (id) => CATALOG.find((t) => t.id === id) || { id, title: 'Track ' + id, channel: '', duration: 200, thumbnail: null };
+  const FILES = [
+    { id: 'file_aa01', title: 'Weekend podcast episode 12', channel: 'Sent from phone', duration: 2710, age: 3 },
+    { id: 'file_aa02', title: 'AUDIO-2026-12-24-09-15-02', channel: 'Sent from phone', duration: 95, age: 150 },
+  ].map(({ age, ...f }) => ({ ...f, thumbnail: null, size: 4e6, received_at: Date.now() / 1000 - age * 3600, expires_at: Date.now() / 1000 - age * 3600 + 7 * 86400 }));
+  const byId = (id) => [...CATALOG, ...FILES].find((t) => t.id === id) || { id, title: 'Track ' + id, channel: '', duration: 200, thumbnail: null };
 
   const st = {
     current: null, clip: null, offset: 0, startedAt: 0, paused: false,
@@ -142,6 +146,13 @@
   });
   R('GET', '/history', () => ({ history: st.history }));
   R('DELETE', '/history', () => { st.history = []; return { ok: true }; });
+  R('GET', '/files', () => ({ files: FILES, days: 7 }));
+  R('DELETE', '/files/([\\w-]+)', (m) => {
+    const i = FILES.findIndex((f) => f.id === m[1]); if (i < 0) fail(404, 'no such file any more: it was deleted');
+    FILES.splice(i, 1); st.history = st.history.filter((h) => h.id !== m[1]); st.favs = st.favs.filter((f) => f.id !== m[1]); st.queue = st.queue.filter((t) => t.id !== m[1]);
+    if (st.current && st.current.id === m[1]) st.current = null;
+    return { ok: true };
+  });
   R('GET', '/clips', () => ({ clips: st.tags.filter((g) => g.end_position != null).map((g) => ({ tag_id: g.id, start: g.position, end: g.end_position, description: g.description, ...byId(g.track_id) })) }));
   R('DELETE', '/tags/(\\d+)', (m) => { st.tags = st.tags.filter((t) => t.id !== +m[1]); return { ok: true }; });
 

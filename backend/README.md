@@ -14,6 +14,7 @@ pi_player/
   cast.py       CastEngine: plays on a Google Home / Chromecast (pychromecast); the speaker fetches the audio
   mpv.py        async JSON-IPC client for mpv
   streamproxy.py  chunking proxy for YouTube audio (mpv on localhost, a Cast speaker over the LAN)
+  files.py      audio files sent from a phone: save, check, delete by age
   ytdlp.py      search, URL classification, playlist expansion, stream resolution
   audio.py      speakers (bluetooth/hdmi+CEC/wired), volume via pactl
   scheduler.py  time-of-day schedules
@@ -64,6 +65,9 @@ Interactive API docs at `http://<pi>:8000/docs`.
 | `PI_PLAYER_DATA` | `~/.config/pi-audio` | holds `player.db` and `speakers.json` |
 | `PI_PLAYER_MPV_SOCKET` | `/tmp/mpvsocket` | must match mpv's `--input-ipc-server` |
 | `PI_PLAYER_TOKEN` | unset | if set, every `/api` call needs `Authorization: Bearer <token>` (or `?token=`) |
+| `PI_PLAYER_FILE_DIR` | `~/.cache/pi-audio/files` | where files sent from a phone are kept |
+| `PI_PLAYER_FILE_DAYS` | `7` | days before a sent file is deleted |
+| `PI_PLAYER_FILE_MAX_MB` | `500` | largest file accepted |
 | `PI_PLAYER_SCHEDULE_CONFLICT` | `interrupt` | `skip` to leave current playback alone when a schedule fires |
 | `PI_PLAYER_HDMI_WAKE_DELAY` | `4` | seconds to wait after CEC wake |
 

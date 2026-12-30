@@ -240,3 +240,17 @@ The Kitchen speaker (Google Home Mini, 192.168.4.43) is also a Cast device. A `c
 - **Cause:** about 1 in 5 of the stream URLs YouTube gives out serve only the first ~1 MiB and answer 403 for the rest, for good. Waiting 35 s did not help, and the proxy's retries reused the same URL. The `android_vr` client was refused every time; `tv,web_embedded` did not resolve.
 - **Fix:** `streamproxy.register` asks for the last byte before playing and raises `StreamRefused` on 403; `Player._open_stream` then resolves a new URL, up to 4 attempts. Each extra attempt adds about 4 s.
 - **Tested on the Pi (no sound):** 30 stream opens, 6 hit a bad URL first, all 30 ended with a stream that was served. ✅ Not yet seen on a play through a speaker. ⬜
+
+## Send an audio file from iPhone (built 2026-12-30)
+Tested on the Pi with a separate instance and a silent mpv, using files made with ffmpeg.
+
+| Feature | Status | Notes |
+|---|---|---|
+| Upload as a form or bare body; mp3, opus, m4a | ✅ | Title and artist from the file's tags, else the file name |
+| Plays at once; `?play=next/last/no` | ✅ | The queue moved on to a sent file by itself |
+| Refuses non-audio, playlists (also renamed to .mp3), empty and too-big files | ✅ | |
+| Delete by age, keeping the one playing; favorites and playlists cleaned too | ✅ | File ages were set back 8 days |
+| Delete a file, including while it plays | ✅ | |
+| File served to a Cast speaker (`/_stream`, ranges) | ✅ | HTTP only; not yet played on a real Cast speaker ⬜ |
+| Files tab, Delete file menu, Help section | ⬜ | Script syntax checked only |
+| The Shortcut on a real iPhone, from WhatsApp | ⬜ | |

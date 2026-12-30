@@ -20,6 +20,12 @@ YTDLP_ARGS = os.environ.get("PI_PLAYER_YTDLP_ARGS", "").split()
 PORT = int(os.environ.get("PI_PLAYER_PORT", "8000"))
 TOKEN = os.environ.get("PI_PLAYER_TOKEN") or None
 
+# Audio files sent from a phone (files.py): where they are kept, for how many days, and the largest one accepted.
+# Not /tmp: on the Pi that is RAM, and it is emptied by a reboot.
+FILE_DIR = Path(os.environ.get("PI_PLAYER_FILE_DIR", Path.home() / ".cache" / "pi-audio" / "files"))
+FILE_DAYS = float(os.environ.get("PI_PLAYER_FILE_DAYS", "7"))
+FILE_MAX_MB = int(os.environ.get("PI_PLAYER_FILE_MAX_MB", "500"))
+
 # What a schedule does when something is already playing: "interrupt" | "skip"
 SCHEDULE_CONFLICT = os.environ.get("PI_PLAYER_SCHEDULE_CONFLICT", "interrupt")
 

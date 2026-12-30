@@ -88,7 +88,7 @@ async function run(fn) {
 }
 async function refreshLists() {
   try {
-    await Promise.all([loadFavs(), loadPlaylists(), loadClips(), loadSchedules(), loadHistory()]);
+    await Promise.all([loadFavs(), loadPlaylists(), loadClips(), loadSchedules(), loadHistory(), loadFiles()]);
     if (S.tab !== "search" && S.tab !== "help") renderMain();
   } catch {}
 }
@@ -97,7 +97,7 @@ async function refreshLists() {
 const T = {}; // track metadata by id, filled as tracks are rendered
 const S = {
   tab: 'search', libTab: 'tracks', np: null, npAt: 0, loading: null, tags: {},
-  results: null, clips: [], clipsStale: true, history: [], favs: [], favMap: new Map(), playlists: [], schedules: [], speakers: [],
+  results: null, clips: [], clipsStale: true, history: [], files: [], fileDays: 7, favs: [], favMap: new Map(), playlists: [], schedules: [], speakers: [],
   choiceId: null, drag: null, npOpen: false, speakerPending: null,
 };
 const curTrack = () => (S.np && S.np.state !== 'idle' ? S.np.track : null);
@@ -118,7 +118,7 @@ async function poll() {
 }
 // A new track started: it is now at the top of the history.
 function refreshHistory() {
-  loadHistory().then(() => { if (S.tab === 'library' && S.libTab === 'recent') renderMain(); }).catch(() => {});
+  Promise.all([loadHistory(), loadFiles()]).then(() => { if (S.tab === 'library' && ['recent', 'files'].includes(S.libTab)) renderMain(); }).catch(() => {});
 }
 async function loadFavs() { const d = await api('GET', '/favorites'); S.favs = d.favorites; S.favMap = new Map(S.favs.map((f) => [f.id, f])); S.favs.forEach((f) => (T[f.id] = { ...T[f.id], ...f })); }
 async function loadPlaylists() { S.playlists = (await api('GET', '/playlists')).playlists; }
@@ -130,6 +130,10 @@ async function loadHistory() {
   S.history = (await api('GET', '/history')).history;
   S.history.forEach((t) => (T[t.id] = { ...T[t.id], ...t }));
 }
+async function loadFiles() {
+  const d = await api('GET', '/files'); S.files = d.files; S.fileDays = d.days;
+  S.files.forEach((t) => (T[t.id] = { ...T[t.id], ...t }));
+}
 async function loadSchedules() { S.schedules = (await api('GET', '/schedules')).schedules; }
 async function loadSpeakers() { S.speakers = (await api('GET', '/speakers')).speakers; }
 async function loadTags(id) { try { S.tags[id] = (await api('GET', `/tracks/${encodeURIComponent(id)}/tags`)).tags; update(true); } catch {} }
@@ -138,6 +142,10 @@ async function loadTags(id) { try { S.tags[id] = (await api('GET', `/tracks/${en
 const artHtml = (t, cls = '') =>
   `<div class="art ${cls}" style="--h:${hue(t.id)}">${t.thumbnail ? `<img src="${esc(t.thumbnail)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</div>`;
 
+const untilDeleted = (at) => {
+  const h = (at - Date.now() / 1000) / 3600;
+  return h < 1 ? 'deleted soon' : h < 48 ? `deleted in ${Math.floor(h)} h` : `deleted in ${Math.floor(h / 24)} days`;
+};
 function trackRow(t, ctx) {
   T[t.id] = { ...T[t.id], ...t };
   const cur = curTrack();
@@ -145,12 +153,13 @@ function trackRow(t, ctx) {
   const fav = S.favMap.get(t.id);
   const resume = ctx === 'fav' && fav && fav.saved_position > 5 ? ` · resume at ${fmt(fav.saved_position)}` : '';
   const when = ctx === 'recent' && t.played_at ? ` · ${ago(t.played_at)}` : '';
+  const left = ctx === 'file' ? ` · ${untilDeleted(t.expires_at)}` : '';
   const choice = ctx === 'fav' && S.choiceId === t.id && fav && fav.saved_position > 5
     ? `<div class="choice"><button class="btn primary sm" data-a="resume" data-id="${esc(t.id)}">Resume at ${fmt(fav.saved_position)}</button>
        <button class="btn sm" data-a="restart" data-id="${esc(t.id)}">Start over</button></div>` : '';
   return `<div class="row${isCur ? ' current' : ''}" data-id="${esc(t.id)}" data-ctx="${ctx}" style="--h:${hue(t.id)}">
     ${artHtml(t)}<div class="meta"><div class="t">${esc(t.title)}</div>
-    <div class="s">${esc(t.channel)}${t.duration ? ' · ' + fmt(t.duration) : ''}${resume}${when}</div></div>
+    <div class="s">${esc(t.channel)}${t.duration ? ' · ' + fmt(t.duration) : ''}${resume}${when}${left}</div></div>
     <button class="iconbtn sm ${fav ? 'on' : ''}" data-star="${esc(t.id)}" aria-label="${fav ? 'Remove favorite' : 'Add favorite'}">${ic(fav ? 'starf' : 'star')}</button></div>${choice}`;
 }
 
@@ -165,7 +174,7 @@ function renderMain() {
       ? `<div class="banner"><div><b>${esc(r.title)}</b><small>Playlist · ${r.results.length} tracks</small></div>
          <button class="btn primary sm" data-a="import">Import</button></div>` : '') + r.results.map((t) => trackRow(t, 'search')).join('');
   } else if (S.tab === 'library') {
-    const seg = `<div class="seg"><button data-lib="tracks" class="${S.libTab === 'tracks' ? 'on' : ''}">Tracks</button><button data-lib="clips" class="${S.libTab === 'clips' ? 'on' : ''}">Clips</button><button data-lib="playlists" class="${S.libTab === 'playlists' ? 'on' : ''}">Playlists</button><button data-lib="recent" class="${S.libTab === 'recent' ? 'on' : ''}">Recent</button></div>`;
+    const seg = `<div class="seg"><button data-lib="tracks" class="${S.libTab === 'tracks' ? 'on' : ''}">Tracks</button><button data-lib="clips" class="${S.libTab === 'clips' ? 'on' : ''}">Clips</button><button data-lib="playlists" class="${S.libTab === 'playlists' ? 'on' : ''}">Playlists</button><button data-lib="recent" class="${S.libTab === 'recent' ? 'on' : ''}">Recent</button><button data-lib="files" class="${S.libTab === 'files' ? 'on' : ''}">Files</button></div>`;
     if (S.libTab === 'tracks') {
       m.innerHTML = seg + (S.favs.length ? S.favs.map((t) => trackRow(t, 'fav')).join('') : `<div class="empty">Star a track to keep it here.<br>Long-press any track for more options.</div>`);
     } else if (S.libTab === 'clips') {
@@ -175,6 +184,10 @@ function renderMain() {
       m.innerHTML = seg + (S.history.length
         ? `<button class="btn sm" data-a="clearhistory" style="margin:2px 0 10px">Clear history</button>` + S.history.map((t) => trackRow(t, 'recent')).join('')
         : `<div class="empty">Tracks you play show up here, newest first.<br>Each track is listed once.</div>`);
+    } else if (S.libTab === 'files') {
+      m.innerHTML = seg + (S.files.length
+        ? S.files.map((t) => trackRow(t, 'file')).join('') + `<div class="empty">Files are deleted ${S.fileDays} days after they arrive.</div>`
+        : `<div class="empty">Audio files you send from your phone show up here.<br><button class="btn sm" data-goto="help" style="margin-top:12px">How to send from iPhone</button></div>`);
     } else {
       m.innerHTML = seg + `<button class="btn sm" data-a="newplaylist" style="margin:2px 0 10px">${ic('plus', 18)}&nbsp;New playlist</button>` +
         (S.playlists.length ? S.playlists.map((p) => `<div class="row" data-pl="${p.id}"><div class="art" style="--h:${hue('pl' + p.id)}"></div>
@@ -482,6 +495,9 @@ function trackMenu(t, ctx) {
     { icon: 'list', label: 'Add to playlist…', fn: () => addToPlaylistSheet(t) },
     { icon: 'tag', label: 'Tags…', fn: () => tagsSheet(t) },
     { icon: fav ? 'starf' : 'star', label: fav ? 'Remove favorite' : 'Add favorite', danger: fav && ctx === 'fav', fn: () => toggleFav(t) },
+    ...(t.id.startsWith('file_') ? [{ icon: 'x', label: 'Delete file', danger: true, fn: async () => {
+      if (await confirmSheet(`Delete “${t.title}”?`)) run(async () => { await api('DELETE', `/files/${enc(t.id)}`); await refreshLists(); await poll(); });
+    } }] : []),
   ]);
 }
 const queueAdd = (t, next) => run(async () => { await api('POST', '/queue', { track: slim(t), next }); toast(next ? 'Playing next' : 'Added to queue'); await poll(); });
@@ -866,6 +882,7 @@ mainEl.addEventListener('click', (e) => {
     S.libTab = lib.dataset.lib; renderMain();
     if (S.libTab === 'clips' && S.clipsStale) run(async () => { await loadClips(); renderMain(); });
     if (S.libTab === 'recent') run(async () => { await loadHistory(); renderMain(); });
+    if (S.libTab === 'files') run(async () => { await loadFiles(); renderMain(); });
     return;
   }
   const jump = e.target.closest('[data-jump]');

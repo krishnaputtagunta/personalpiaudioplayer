@@ -1,17 +1,20 @@
 from __future__ import annotations
 
 import hmac
+from typing import Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from starlette.datastructures import UploadFile
 
 from . import config, ytdlp
 from .db import HISTORY_LIMIT
-from .errors import BadRequest, NotFound
+from .errors import BadRequest, NotFound, PiPlayerError
 from .schemas import (
     FavoriteIn, MuteIn, NameIn, PlaylistImportIn, PlaylistIn, PlaylistTracksIn, PositionIn,
     QueueAdd, QueueMove, RepeatIn, SaveQueueIn, ScheduleIn, SleepIn, TagIn, Track, VolumeIn,
 )
-from .services import audio, db, player, scheduler
+from .files import is_file
+from .services import audio, db, files, player, scheduler
 
 
 def require_token(authorization: str | None = Header(default=None), token: str | None = Query(default=None)):
@@ -56,6 +59,55 @@ async def import_playlist(body: PlaylistImportIn):
     if not tracks:
         raise BadRequest("playlist is empty or unavailable")
     return db.create_playlist(body.name or title, tracks)
+
+
+# ---- files sent from a phone -------------------------------------------------------------
+@router.get("/files")
+async def list_files():
+    return {"files": files.list(), "days": config.FILE_DAYS}
+
+
+@router.post("/files")
+async def receive_file(request: Request, play: Literal["now", "next", "last", "no"] = "now", name: str | None = None):
+    """Save an audio file and play it. Takes a form with a file field (any field name), or the bare file as the body.
+    `message` in the reply is meant to be shown to the person who sent it."""
+    length = request.headers.get("content-length", "")
+    if length.isdigit():
+        files.check_size(int(length))  # refuse before reading it all
+    if request.headers.get("content-type", "").startswith("multipart/form-data"):
+        async with request.form() as form:
+            upload = next((v for v in form.values() if isinstance(v, UploadFile)), None)
+            if not upload:
+                raise BadRequest("no file was sent (in the Shortcut, the form field must be of type File)")
+
+            async def chunks():
+                while data := await upload.read(1024 * 1024):
+                    yield data
+            track = await files.save(chunks(), name or upload.filename)
+    else:
+        track = await files.save(request.stream(), name)
+
+    title, playing = track["title"], False
+    if play == "now":
+        try:
+            await player.play(track["id"])
+            playing, message = True, f"Playing “{title}”"
+        except PiPlayerError as e:
+            message = f"Saved “{title}”, but could not play it: {e}"
+    elif play == "no":
+        message = f"Saved “{title}”"
+    else:
+        player.queue_add(track, play == "next")
+        message = f"Added “{title}” to the queue"
+    return {"message": message, "playing": playing, "track": track}
+
+
+@router.delete("/files/{track_id}")
+async def delete_file(track_id: str):
+    if not is_file(track_id):
+        raise NotFound("no such file")
+    await player.delete_file(track_id)
+    return {"ok": True}
 
 
 # ---- transport ---------------------------------------------------------------------------
